@@ -1,0 +1,28 @@
+{
+  // Exemplo versionável do overlay local de modelos do OpenCode.
+  // NÃO é carregado automaticamente: o OpenCode lê apenas `opencode.jsonc`
+  // (raiz do projeto e `.opencode/`).
+  //
+  // Para aplicar localmente: copie este arquivo para
+  // `.opencode/opencode.jsonc` (ignorado pelo Git), substitua "PROVIDER/MODEL"
+  // pelo identificador real de cada papel e liste apenas os agentes que
+  // deseja sobrescrever — os demais usam o padrão do cliente.
+  //
+  // O template é independente de provedor: use qualquer provedor/modelo
+  // disponível na sua conta. Modelos podem estar sujeitos a restrições de
+  // hospedagem/região (política de privacidade da organização); valide a
+  // disponibilidade de cada modelo no próprio OpenCode antes de depender dele.
+  // Não inclua credenciais nem caminhos pessoais neste arquivo nem no overlay.
+  "$schema": "https://opencode.ai/config.jsonc",
+  "agents": {
+    "orchestrator": { "model": "PROVIDER/MODEL" },
+    "systems_analyst": { "model": "PROVIDER/MODEL" },
+    "tech_lead": { "model": "PROVIDER/MODEL" },
+    "explorer": { "model": "PROVIDER/MODEL" },
+    "developer": { "model": "PROVIDER/MODEL" },
+    "backend_developer": { "model": "PROVIDER/MODEL" },
+    "frontend_developer": { "model": "PROVIDER/MODEL" },
+    "qa": { "model": "PROVIDER/MODEL" },
+    "integrator": { "model": "PROVIDER/MODEL" }
+  }
+}

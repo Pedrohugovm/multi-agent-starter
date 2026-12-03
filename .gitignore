@@ -1,0 +1,48 @@
+﻿# Secrets and real environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials/
+
+# Optional local memory, logs, caches, and agent session state
+.megamemory/
+*.log
+.codex/cache/
+.codex/sessions/
+.codex/logs/
+.opencode/cache/
+.opencode/sessions/
+.opencode/logs/
+.agent-sessions/
+
+# Local configuration overrides; shared configurations remain trackable
+.codex/config.local.toml
+.opencode/opencode.local.json
+.opencode/opencode.local.jsonc
+.opencode/opencode.jsonc
+
+# Local worktrees and temporary artifacts
+.worktrees/
+worktrees/
+.tmp/
+tmp/
+temp/
+*.tmp
+*.temp
+*.orig
+*.rej
+
+# Local-only environment records kept out of the distributable template
+docs/workflow/*.local.md
+
+# Operating system artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+
+

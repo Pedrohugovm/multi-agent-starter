@@ -1,0 +1,33 @@
+# Adaptador Codex: as regras compartilhadas ficam em AGENTS.md e docs/agents/.
+# A sessão principal do Codex assume a persona de orquestrador
+# (docs/agents/orchestrator.md) por meio de AGENTS.md; o Codex não possui
+# equivalente ao `default_agent` do OpenCode. Somente o orquestrador convoca
+# agentes; os perfis em agents/ são instruídos a não delegar.
+# Este limite de threads é configurado no Codex; os demais clientes seguem a política documentada.
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 3
+# Profundidade máxima de aninhamento (padrão 1 no backend v1). Relatos de
+# terceiros indicam que backends recentes podem ignorar esta chave e entregar
+# ferramentas de spawn aos subagentes; a proibição documental é o controle
+# primário e a profundidade deve ser revalidada em runtime.
+max_depth = 1
+
+[mcp_servers.megamemory]
+command = "npx"
+args = ["-y", "megamemory@1.6.2"]
+startup_timeout_sec = 120
+tool_timeout_sec = 60
+default_tools_approval_mode = "auto"
+enabled_tools = [
+  "understand",
+  "get_concept",
+  "create_concept",
+  "update_concept",
+  "link",
+  "list_roots",
+  "list_conflicts",
+  "resolve_conflict",
+]
+enabled = false
+
