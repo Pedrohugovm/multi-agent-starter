@@ -1,0 +1,575 @@
+﻿#requires -Version 5.1
+<#
+Invoke-BatchKitTests.ps1 - testes deterministicos do kit tools/batch.
+
+Sem IA, sem rede, sem OpenCode: cria repositorios Git temporarios (em
+%TEMP%\opencode) com copia do kit, executa os scripts como processos filhos e
+verifica codigos de saida e efeitos. A area de worktrees de teste contem
+espacos no caminho. Ao final remove os temporarios, salvo em falha ou -KeepTemp.
+
+Uso:
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/tests/Invoke-BatchKitTests.ps1
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/tests/Invoke-BatchKitTests.ps1 -KeepTemp
+#>
+[CmdletBinding()]
+param([switch]$KeepTemp)
+
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\BatchKit.lib.ps1')
+
+$script:KitDir = (Get-Item (Join-Path $PSScriptRoot '..')).FullName
+$script:TemplateRoot = (Get-Item (Join-Path $script:KitDir '..\..')).FullName
+$script:TempBase = Join-Path $env:TEMP ('opencode\batchkit-tests-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+# Area com espacos no caminho propositais (suporte a caminhos com espaco).
+$script:AreaBase = Join-Path $script:TempBase 'Batch Kit Area'
+
+$script:PassCount = 0
+$script:FailCount = 0
+$script:FailedCases = @()
+
+$script:OverlayJson = @'
+{
+  // overlay de teste: nove personas, provedor autorizado
+  "agents": {
+    "orchestrator": { "model": "opencode-go/test-orchestrator" },
+    "systems_analyst": { "model": "opencode-go/test-analyst" },
+    "tech_lead": { "model": "opencode-go/test-lead" },
+    "explorer": { "model": "opencode-go/test-explorer" },
+    "developer": { "model": "opencode-go/test-developer" },
+    "backend_developer": { "model": "opencode-go/test-backend" },
+    "frontend_developer": { "model": "opencode-go/test-frontend" },
+    "qa": { "model": "opencode-go/test-qa" },
+    "integrator": { "model": "opencode-go/test-integrator" }
+  }
+}
+'@
+
+# ----------------------------------------------------------------------------
+# Infraestrutura de teste
+# ----------------------------------------------------------------------------
+
+function New-TestRepo {
+    param([string]$Name, [string]$OverlayJson = $script:OverlayJson)
+    $repo = Join-Path $script:TempBase $Name
+    New-Item -ItemType Directory -Path (Join-Path $repo 'tools\batch') -Force | Out-Null
+    Copy-Item -Path (Join-Path $script:KitDir '*.ps1') -Destination (Join-Path $repo 'tools\batch') -Force
+    Set-Content -LiteralPath (Join-Path $repo '.gitignore') -Value ".opencode/opencode.jsonc`n*.local.md`n" -Encoding ASCII
+    New-Item -ItemType Directory -Path (Join-Path $repo '.opencode') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $repo '.opencode\opencode.jsonc') -Value $OverlayJson -Encoding UTF8
+    New-Item -ItemType Directory -Path (Join-Path $repo 'docs\workflow') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $repo 'docs\workflow\CHECKPOINT.md') -Value '# checkpoint' -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $repo 'README.md') -Value 'conteudo base do projeto de teste' -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $repo 'compartilhado.txt') -Value 'linha comum 1' -Encoding UTF8
+    $g = $null
+    foreach ($args2 in @(
+            @('init', '-b', 'main'),
+            @('config', 'user.name', 'BatchKitTest'),
+            @('config', 'user.email', 'batchkit@example.invalid'),
+            @('add', '-A'),
+            @('commit', '-m', 'base')
+        )) {
+        $g = Invoke-TestGit -Repo $repo -GitArgs $args2
+        if ($g.Code -ne 0) { throw "Setup do repositorio de teste falhou (git $($args2 -join ' ')): $repo" }
+    }
+    return $repo
+}
+
+function Invoke-KitScript {
+    param([string]$Repo, [string]$Script, [string[]]$ExtraArgs = @())
+    $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Repo "tools\batch\$Script")) + $ExtraArgs
+    # Guarda EAP: stderr do processo filho via 2>&1 nao deve virar erro terminante.
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $out = $null
+    try {
+        $out = & powershell @argList 2>&1
+    }
+    finally {
+        $ErrorActionPreference = $prevEap
+    }
+    return @{ Code = $LASTEXITCODE; Text = ($out | Out-String) }
+}
+
+function Invoke-TestGit {
+    param([string]$Repo, [string[]]$GitArgs)
+    # Mesma guarda do kit: stderr nativo nao deve virar erro terminante em PS 5.1.
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $out = $null
+    try {
+        $out = & git -C $Repo @GitArgs 2>&1
+    }
+    finally {
+        $ErrorActionPreference = $prevEap
+    }
+    return @{ Code = $LASTEXITCODE; Text = ($out | Out-String) }
+}
+
+function Assert-True { param([bool]$Cond, [string]$Msg) if (-not $Cond) { throw $Msg } }
+function Assert-Equal { param($A, $B, [string]$Msg) if ("$A" -ne "$B") { throw "$Msg (esperado '$B', obtido '$A')" } }
+function Assert-Exit { param($Res, [int]$Code, [string]$Msg) if ($Res.Code -ne $Code) { throw "$Msg (codigo $($Res.Code), esperado $Code). Saida:`n$($Res.Text)" } }
+
+function It {
+    param([string]$Name, [scriptblock]$Body)
+    try {
+        & $Body
+        $script:PassCount++
+        Write-Host "PASS  $Name" -ForegroundColor Green
+    }
+    catch {
+        $script:FailCount++
+        $script:FailedCases += $Name
+        Write-Host "FAIL  $Name :: $($_.Exception.Message)" -ForegroundColor Red
+    }
+}
+
+New-Item -ItemType Directory -Path $script:AreaBase -Force | Out-Null
+Write-Host "=== Testes do kit tools/batch ===" -ForegroundColor Cyan
+Write-Host "Temporarios: $script:TempBase"
+
+# ----------------------------------------------------------------------------
+# T01 criacao de lote
+# ----------------------------------------------------------------------------
+It 'T01 Initialize cria int, branches por tarefa, worktrees e replica overlay' {
+    $repo = New-TestRepo 't01'
+    $area = Join-Path $script:AreaBase 't01'
+    $res = Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-alpha', '-Tasks', 'login,perfil', '-WorktreeArea', $area)
+    Assert-Exit $res 0 'Initialize falhou'
+    foreach ($b in @('int/batch-2026-01-01-alpha', 'task/batch-2026-01-01-alpha/login', 'task/batch-2026-01-01-alpha/perfil')) {
+        Assert-True (Test-KitBranchExists -MainRoot $repo -Branch $b) "branch ausente: $b"
+    }
+    foreach ($w in @('batch-2026-01-01-alpha-int', 'batch-2026-01-01-alpha-login', 'batch-2026-01-01-alpha-perfil')) {
+        Assert-True (Test-Path -LiteralPath (Join-Path $area $w)) "worktree ausente: $w"
+        Assert-True (Test-Path -LiteralPath (Join-Path $area "$w\.opencode\opencode.jsonc")) "overlay ausente em $w"
+    }
+}
+
+# ----------------------------------------------------------------------------
+# T02 idempotencia
+# ----------------------------------------------------------------------------
+It 'T02 Initialize e idempotente para lote completo identico' {
+    $repo = New-TestRepo 't02'
+    $area = Join-Path $script:AreaBase 't02'
+    $args = @('-BatchId', 'batch-2026-01-01-idem', '-Tasks', 'login,perfil', '-WorktreeArea', $area)
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' $args) 0 'primeira inicializacao falhou'
+    $res2 = Invoke-KitScript $repo 'Initialize-Batch.ps1' $args
+    Assert-Exit $res2 0 'segunda inicializacao falhou'
+    Assert-True ($res2.Text -match 'ja inicializado') 'segunda execucao deveria reconhecer lote existente'
+    $wtCount = ((Invoke-TestGit -Repo $repo -GitArgs @('worktree', 'list')).Text -split "`r?`n" | Where-Object { $_ -ne '' }).Count
+    Assert-Equal $wtCount 4 'worktrees duplicados apos reexecucao'
+}
+
+# ----------------------------------------------------------------------------
+# T03 colisoes
+# ----------------------------------------------------------------------------
+It 'T03 Colisoes de branch/worktree e estado parcial sao recusados sem alterar nada' {
+    $repo = New-TestRepo 't03'
+    $area = Join-Path $script:AreaBase 't03'
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-col', '-Tasks', 'login', '-WorktreeArea', $area)) 0 'inicializacao base falhou'
+    # mesmo lote com conjunto diferente de tarefas -> estado parcial
+    $res = Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-col', '-Tasks', 'login,extra', '-WorktreeArea', $area)
+    Assert-True ($res.Code -ne 0) 'reinicializacao com tarefas diferentes deve falhar'
+    Assert-True ($res.Text -match 'parcial') 'mensagem de estado parcial esperada'
+    # outro repositorio na MESMA area e mesmo BatchId -> colisao de worktree
+    $repo2 = New-TestRepo 't03b'
+    $res2 = Invoke-KitScript $repo2 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-col', '-Tasks', 'login', '-WorktreeArea', $area)
+    Assert-True ($res2.Code -ne 0) 'colisao de worktree entre repositorios na mesma area deve falhar'
+}
+
+# ----------------------------------------------------------------------------
+# T04 identificadores invalidos
+# ----------------------------------------------------------------------------
+It 'T04 Identificadores invalidos e caminhos inesperados sao recusados' {
+    $repo = New-TestRepo 't04'
+    $area = Join-Path $script:AreaBase 't04'
+    $bad = @(
+        @{ Id = 'Batch-2026-01-01-x' },      # maiuscula
+        @{ Id = 'batch-2026-13-01-x' },      # mes invalido
+        @{ Id = 'batch-2026-02-30-x' },      # data invalida
+        @{ Id = 'batch-2026-01-01-X' },      # slug maiusculo
+        @{ Id = 'batch-2026-01-01-a..b' },   # pontos
+        @{ Id = 'batch-2026-01-01-a/b' },    # barra
+        @{ Id = 'batch-2026-01-01-a\b' },    # barra invertida
+        @{ Id = 'batch-2026-01-01-' + ('a' * 50) },  # longo demais
+        @{ Id = 'batch-01-01-x' },           # formato errado
+        @{ Id = 'lote-2026-01-01-x' }        # prefixo errado
+    )
+    foreach ($case in $bad) {
+        $res = Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', $case.Id, '-Tasks', 'login', '-WorktreeArea', $area)
+        Assert-True ($res.Code -ne 0) "identificador invalido aceito: '$($case.Id)'"
+    }
+    foreach ($badTask in @('int', 'a/b', 'A b', 'Slug', ('a' * 40))) {
+        $res = Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-ok', '-Tasks', $badTask, '-WorktreeArea', $area)
+        Assert-True ($res.Code -ne 0) "slug invalido aceito: '$badTask'"
+    }
+}
+
+# ----------------------------------------------------------------------------
+# T05 base comum
+# ----------------------------------------------------------------------------
+It 'T05 int e todas as tarefas partem do MESMO commit base' {
+    $repo = New-TestRepo 't05'
+    $area = Join-Path $script:AreaBase 't05'
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-base', '-Tasks', 'a,b,c', '-WorktreeArea', $area)) 0 'inicializacao falhou'
+    $base = (Invoke-TestGit -Repo $repo -GitArgs @('rev-parse', 'main')).Text.Trim()
+    foreach ($b in @('int/batch-2026-01-01-base', 'task/batch-2026-01-01-base/a', 'task/batch-2026-01-01-base/b', 'task/batch-2026-01-01-base/c')) {
+        $sha = (Invoke-TestGit -Repo $repo -GitArgs @('rev-parse', $b)).Text.Trim()
+        Assert-Equal $sha $base "branch '$b' nao aponta para a base comum"
+    }
+}
+
+# ----------------------------------------------------------------------------
+# T06 overlay: replicacao, ignorancia no Git e recusas
+# ----------------------------------------------------------------------------
+It 'T06 Overlay replicado e continuamente ignorado pelo Git nos worktrees' {
+    $repo = New-TestRepo 't06'
+    $area = Join-Path $script:AreaBase 't06'
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-ov', '-Tasks', 'login', '-WorktreeArea', $area)) 0 'inicializacao falhou'
+    $src = Join-Path $repo '.opencode\opencode.jsonc'
+    $dst = Join-Path $area 'batch-2026-01-01-ov-login\.opencode\opencode.jsonc'
+    Assert-True (Test-Path -LiteralPath $dst) 'overlay nao replicado no worktree'
+    Assert-Equal ((Get-FileHash -LiteralPath $src).Hash) ((Get-FileHash -LiteralPath $dst).Hash) 'conteudo do overlay difere'
+    $ci = Invoke-TestGit -Repo (Join-Path $area 'batch-2026-01-01-ov-login') -GitArgs @('check-ignore', '--quiet', '--', '.opencode/opencode.jsonc')
+    Assert-Equal $ci.Code 0 'overlay deveria continuar ignorado dentro do worktree'
+    # reexecucao de sincronizacao -> sem alteracao
+    $res = Invoke-KitScript $repo 'Sync-ModelsOverlay.ps1' @('-BatchId', 'batch-2026-01-01-ov', '-WorktreeArea', $area)
+    Assert-Exit $res 0 'Sync falhou'
+    Assert-True ($res.Text -match 'sem alteracao') 'reexecucao deveria relatar sincronizado'
+}
+
+It 'T06b Overlay invalido interrompe o lote (persona ausente, Zen, OpenRouter pago, sintaxe)' {
+    $area = Join-Path $script:AreaBase 't06b'
+    $noPersona = $script:OverlayJson -replace '"qa": \{ "model": "opencode-go/test-qa" \},\r?\n', ''
+    $repo1 = New-TestRepo 't06b1' $noPersona
+    $res1 = Invoke-KitScript $repo1 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-p1', '-Tasks', 'login', '-WorktreeArea', $area)
+    Assert-True ($res1.Code -ne 0) 'overlay sem persona qa deveria interromper'
+    Assert-True ($res1.Text -match 'qa') 'mensagem deveria citar a persona ausente'
+    Assert-True (-not (Test-KitBranchExists -MainRoot $repo1 -Branch 'int/batch-2026-01-01-p1')) 'nenhum branch deveria existir apos a interrupcao'
+
+    $zen = $script:OverlayJson -replace 'opencode-go/test-orchestrator', 'opencode/zen-model'
+    $repo2 = New-TestRepo 't06b2' $zen
+    $res2 = Invoke-KitScript $repo2 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-p2', '-Tasks', 'login', '-WorktreeArea', $area)
+    Assert-True ($res2.Code -ne 0) 'provedor Zen deveria ser negado'
+
+    $orPaid = $script:OverlayJson -replace 'opencode-go/test-orchestrator', 'openrouter/algo-pago'
+    $repo3 = New-TestRepo 't06b3' $orPaid
+    $res3 = Invoke-KitScript $repo3 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-p3', '-Tasks', 'login', '-WorktreeArea', $area)
+    Assert-True ($res3.Code -ne 0) 'OpenRouter nao-free deveria ser negado'
+    # com autorizacao explicita de openrouter e modelo free -> aceito
+    $orFree = $script:OverlayJson -replace 'opencode-go/test-orchestrator', 'openrouter/openrouter/free'
+    $repo4 = New-TestRepo 't06b4' $orFree
+    $res4 = Invoke-KitScript $repo4 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-p4', '-Tasks', 'login', '-WorktreeArea', $area, '-AllowedProviders', 'opencode-go,openrouter')
+    Assert-Exit $res4 0 'OpenRouter free com autorizacao explicita deveria ser aceito'
+
+    $repo5 = New-TestRepo 't06b5' '{ "agents": { invalido }'
+    $res5 = Invoke-KitScript $repo5 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-p5', '-Tasks', 'login', '-WorktreeArea', $area)
+    Assert-True ($res5.Code -ne 0) 'overlay com sintaxe invalida deveria interromper'
+}
+
+# ----------------------------------------------------------------------------
+# T07 protecao da arvore principal e trabalho do usuario
+# ----------------------------------------------------------------------------
+It 'T07 Arvore principal intocada; alteracoes nao commitadas do usuario preservadas' {
+    $repo = New-TestRepo 't07'
+    $area = Join-Path $script:AreaBase 't07'
+    Set-Content -LiteralPath (Join-Path $repo 'README.md') -Value 'conteudo base do projeto de teste + edicao nao commitada do usuario' -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $repo 'usuario-nao-commitado.txt') -Value 'trabalho do usuario' -Encoding UTF8
+    $headBefore = (& git -C $repo rev-parse main).Trim()
+    $readmeHash = (Get-FileHash -LiteralPath (Join-Path $repo 'README.md')).Hash
+
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-prot', '-Tasks', 'login', '-WorktreeArea', $area)) 0 'inicializacao falhou'
+    $wt = Join-Path $area 'batch-2026-01-01-prot-login'
+    Set-Content -LiteralPath (Join-Path $wt 'feat.txt') -Value 'implementado' -Encoding UTF8
+    Assert-Exit (Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-prot', '-Task', 'login', '-Files', 'feat.txt', '-Message', 'feat: implementado', '-WorktreeArea', $area)) 0 'commit falhou'
+    Assert-Exit (Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-prot', '-Task', 'login', '-WorktreeArea', $area)) 0 'integracao falhou'
+
+    Assert-Equal ((Invoke-TestGit -Repo $repo -GitArgs @('rev-parse', 'main')).Text.Trim()) $headBefore 'HEAD da main nao deveria mudar'
+    Assert-Equal ((Get-FileHash -LiteralPath (Join-Path $repo 'README.md')).Hash) $readmeHash 'edicao do usuario foi alterada'
+    Assert-True (Test-Path -LiteralPath (Join-Path $repo 'usuario-nao-commitado.txt')) 'arquivo do usuario desapareceu'
+    $porcelain = (Get-KitStatusPorcelain -RepoDir $repo) -join '|'
+    Assert-True ($porcelain -match 'README\.md') 'edicao do usuario deveria seguir nao commitada'
+    Assert-True ($porcelain -match '\?\? usuario-nao-commitado\.txt') 'arquivo novo do usuario deveria seguir nao rastreado'
+}
+
+# ----------------------------------------------------------------------------
+# T08 commits exatos e escopo
+# ----------------------------------------------------------------------------
+It 'T08 Save-TaskCommit prepara exatamente os arquivos listados e recusa violacoes' {
+    $repo = New-TestRepo 't08'
+    $area = Join-Path $script:AreaBase 't08'
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-commit', '-Tasks', 'login', '-WorktreeArea', $area)) 0 'inicializacao falhou'
+    $wt = Join-Path $area 'batch-2026-01-01-commit-login'
+    Set-Content -LiteralPath (Join-Path $wt 'novo.txt') -Value 'a' -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $wt 'outro.txt') -Value 'b' -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $wt 'nao-listado.txt') -Value 'c' -Encoding UTF8
+
+    $res = Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-commit', '-Task', 'login', '-Files', 'novo.txt,outro.txt', '-Message', 'feat: dois arquivos', '-WorktreeArea', $area)
+    Assert-Exit $res 0 'commit falhou'
+    $names = ((Invoke-TestGit -Repo $wt -GitArgs @('show', '--name-only', '--format=', 'HEAD')).Text -split "`r?`n" | Where-Object { $_ -ne '' }) -join '|'
+    Assert-True ($names -eq 'novo.txt|outro.txt' -or $names -eq 'outro.txt|novo.txt') "commit contem arquivos inesperados: $names"
+    $porcelain = (Get-KitStatusPorcelain -RepoDir $wt) -join '|'
+    Assert-True ($porcelain -match 'nao-listado\.txt') 'arquivo nao listado foi commitado por engano'
+
+    # escopo (-Scope) violado
+    New-Item -ItemType Directory -Path (Join-Path $wt 'docs') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $wt 'docs\extra.md') -Value 'x' -Encoding UTF8
+    $resScope = Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-commit', '-Task', 'login', '-Files', 'docs/extra.md', '-Message', 'fora de escopo', '-Scope', 'src/', '-WorktreeArea', $area)
+    Assert-True ($resScope.Code -ne 0) 'arquivo fora do escopo foi aceito'
+    # dentro do escopo -> aceito
+    $resOk = Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-commit', '-Task', 'login', '-Files', 'docs/extra.md', '-Message', 'dentro do escopo', '-Scope', 'docs/', '-WorktreeArea', $area)
+    Assert-Exit $resOk 0 'commit dentro do escopo falhou'
+
+    # caminho fora do worktree
+    $resOut = Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-commit', '-Task', 'login', '-Files', '..\escape.txt', '-Message', 'escape', '-WorktreeArea', $area)
+    Assert-True ($resOut.Code -ne 0) 'caminho fora do worktree foi aceito'
+    # arquivo ignorado (overlay) -> protegido
+    $resIgn = Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-commit', '-Task', 'login', '-Files', '.opencode/opencode.jsonc', '-Message', 'tentativa de commitar overlay', '-WorktreeArea', $area)
+    Assert-True ($resIgn.Code -ne 0) 'arquivo ignorado (overlay) foi aceito'
+    # mensagem com caractere de controle (tab) recusada
+    $badMessage = "linha1" + [char]9 + "linha2"
+    $resMsg = Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-commit', '-Task', 'login', '-Files', 'nao-listado.txt', '-Message', $badMessage, '-WorktreeArea', $area)
+    Assert-True ($resMsg.Code -ne 0) 'mensagem com controle foi aceita'
+}
+
+# ----------------------------------------------------------------------------
+# T09 integracao (inclui checkpoint vivo commitado com -Task int)
+# ----------------------------------------------------------------------------
+It 'T09 Integracao exige int limpo; checkpoint via -Task int; merge idempotente' {
+    $repo = New-TestRepo 't09'
+    $area = Join-Path $script:AreaBase 't09'
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-int', '-Tasks', 'login,perfil', '-WorktreeArea', $area)) 0 'inicializacao falhou'
+    $wtL = Join-Path $area 'batch-2026-01-01-int-login'
+    $wtI = Join-Path $area 'batch-2026-01-01-int-int'
+    Set-Content -LiteralPath (Join-Path $wtL 'feat.txt') -Value 'login ok' -Encoding UTF8
+    Assert-Exit (Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-int', '-Task', 'login', '-Files', 'feat.txt', '-Message', 'feat: login', '-WorktreeArea', $area)) 0 'commit da tarefa falhou'
+
+    # checkpoint vivo sujo -> merge recusado
+    Set-Content -LiteralPath (Join-Path $wtI 'docs\workflow\CHECKPOINT.md') -Value "# checkpoint`n- lote batch-2026-01-01-int em andamento" -Encoding UTF8
+    $resDirty = Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-int', '-Task', 'login', '-WorktreeArea', $area)
+    Assert-True ($resDirty.Code -ne 0) 'merge com worktree de integracao sujo deveria ser recusado'
+
+    # commita o checkpoint com -Task int -> merge prossegue
+    Assert-Exit (Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-int', '-Task', 'int', '-Files', 'docs/workflow/CHECKPOINT.md', '-Message', 'checkpoint: em andamento', '-WorktreeArea', $area)) 0 'commit do checkpoint falhou'
+    Assert-Exit (Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-int', '-Task', 'login', '-WorktreeArea', $area)) 0 'integracao falhou'
+    Assert-True (Test-KitAncestor -MainRoot $repo -Branch 'task/batch-2026-01-01-int/login' -Ancestor 'int/batch-2026-01-01-int') 'branch da tarefa deveria ser ancestral da int'
+
+    # idempotencia
+    $resAgain = Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-int', '-Task', 'login', '-WorktreeArea', $area)
+    Assert-Exit $resAgain 0 're-merge deveria exit 0'
+    Assert-True ($resAgain.Text -match 'ja integrada|Ja integrada') 're-merge deveria relatar ja integrada'
+}
+
+# ----------------------------------------------------------------------------
+# T10 conflito intencional
+# ----------------------------------------------------------------------------
+It 'T10 Conflito intencional: merge falha, estado preservado, nada descartado' {
+    $repo = New-TestRepo 't10'
+    $area = Join-Path $script:AreaBase 't10'
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-conf', '-Tasks', 'a,b', '-WorktreeArea', $area)) 0 'inicializacao falhou'
+    $wtA = Join-Path $area 'batch-2026-01-01-conf-a'
+    $wtB = Join-Path $area 'batch-2026-01-01-conf-b'
+    $wtI = Join-Path $area 'batch-2026-01-01-conf-int'
+    Set-Content -LiteralPath (Join-Path $wtA 'compartilhado.txt') -Value 'versao A' -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $wtB 'compartilhado.txt') -Value 'versao B' -Encoding UTF8
+    Assert-Exit (Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-conf', '-Task', 'a', '-Files', 'compartilhado.txt', '-Message', 'a', '-WorktreeArea', $area)) 0 'commit a falhou'
+    Assert-Exit (Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-conf', '-Task', 'b', '-Files', 'compartilhado.txt', '-Message', 'b', '-WorktreeArea', $area)) 0 'commit b falhou'
+
+    Assert-Exit (Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-conf', '-Task', 'a', '-WorktreeArea', $area)) 0 'merge a falhou'
+    $resB = Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-conf', '-Task', 'b', '-WorktreeArea', $area)
+    Assert-True ($resB.Code -ne 0) 'merge conflitante deveria falhar'
+    Assert-True ($resB.Text -match 'CONFLITO|Conflito') 'relatorio deveria indicar conflito'
+    $status = (Get-KitStatusPorcelain -RepoDir $wtI) -join '|'
+    Assert-True ($status -match 'UU') 'estado conflitante (UU) esperado no worktree de integracao'
+
+    # abort manual (simula aprovacao humana) e preservacao das branches
+    $abort = Invoke-TestGit -Repo $wtI -GitArgs @('merge', '--abort')
+    Assert-Equal $abort.Code 0 'merge --abort falhou'
+    Assert-Equal ((Get-KitStatusPorcelain -RepoDir $wtI).Count) 0 'worktree de integracao deveria voltar a limpo'
+    Assert-True (Test-KitBranchExists -MainRoot $repo -Branch 'task/batch-2026-01-01-conf/b') 'branch b deveria permanecer preservada'
+    Assert-True (Test-Path -LiteralPath $wtB) 'worktree b deveria permanecer preservado'
+}
+
+# ----------------------------------------------------------------------------
+# T11 recuperacao de lote interrompido (orfao)
+# ----------------------------------------------------------------------------
+It 'T11 Orfao detectado e relatado sem prune automatico; recuperacao manual funciona' {
+    $repo = New-TestRepo 't11'
+    $area = Join-Path $script:AreaBase 't11'
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-rec', '-Tasks', 'login', '-WorktreeArea', $area)) 0 'inicializacao falhou'
+    $wt = Join-Path $area 'batch-2026-01-01-rec-login'
+    Remove-Item -LiteralPath $wt -Recurse -Force
+
+    $st = Invoke-KitScript $repo 'Get-BatchStatus.ps1' @('-BatchId', 'batch-2026-01-01-rec', '-WorktreeArea', $area)
+    Assert-Exit $st 0 'status falhou'
+    Assert-True ($st.Text -match 'ORFAO|Orfao|orfao') 'status deveria relatar worktree orfao'
+
+    $rec = Invoke-KitScript $repo 'Recover-Batch.ps1' @('-BatchId', 'batch-2026-01-01-rec', '-WorktreeArea', $area)
+    Assert-Exit $rec 0 'recover falhou'
+    Assert-True ($rec.Text -match 'ORFAOS|Orfaos') 'recover deveria listar orfaos'
+    Assert-True ($rec.Text -match 'prune') 'recover deveria sugerir prune manual'
+    # NENHUM prune automatico: registro persiste
+    $wtCount = ((Invoke-TestGit -Repo $repo -GitArgs @('worktree', 'list')).Text -split "`r?`n" | Where-Object { $_ -ne '' }).Count
+    Assert-Equal $wtCount 3 'registro de worktree nao deveria ser removido pelo relatorio'
+
+    $md = Invoke-KitScript $repo 'Recover-Batch.ps1' @('-BatchId', 'batch-2026-01-01-rec', '-WorktreeArea', $area, '-AsMarkdown')
+    Assert-Exit $md 0 'recover -AsMarkdown falhou'
+    Assert-True ($md.Text -match '### Estado real') 'bloco markdown esperado'
+
+    # recuperacao manual (passo humano): prune + re-add
+    $null = Invoke-TestGit -Repo $repo -GitArgs @('worktree', 'prune')
+    $readd = Invoke-TestGit -Repo $repo -GitArgs @('worktree', 'add', $wt, 'task/batch-2026-01-01-rec/login')
+    Assert-Equal $readd.Code 0 're-add manual falhou'
+    $st2 = Invoke-KitScript $repo 'Get-BatchStatus.ps1' @('-BatchId', 'batch-2026-01-01-rec', '-WorktreeArea', $area)
+    Assert-True ($st2.Text -notmatch 'ORFAO') 'apos recuperacao nao deveria haver orfao'
+}
+
+# ----------------------------------------------------------------------------
+# T12 limpeza segura
+# ----------------------------------------------------------------------------
+It 'T12 Limpeza: previa por padrao; recusa sujo/nao integrado; -WhatIf respeitado; int preservado' {
+    $repo = New-TestRepo 't12'
+    $area = Join-Path $script:AreaBase 't12'
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-clean', '-Tasks', 'a,b,c', '-WorktreeArea', $area)) 0 'inicializacao falhou'
+    $wtA = Join-Path $area 'batch-2026-01-01-clean-a'
+    $wtB = Join-Path $area 'batch-2026-01-01-clean-b'
+    $wtC = Join-Path $area 'batch-2026-01-01-clean-c'
+    $wtI = Join-Path $area 'batch-2026-01-01-clean-int'
+
+    Set-Content -LiteralPath (Join-Path $wtA 'a.txt') -Value 'x' -Encoding UTF8
+    Assert-Exit (Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-clean', '-Task', 'a', '-Files', 'a.txt', '-Message', 'a', '-WorktreeArea', $area)) 0 'commit a falhou'
+    Assert-Exit (Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-clean', '-Task', 'a', '-WorktreeArea', $area)) 0 'merge a falhou'
+    Set-Content -LiteralPath (Join-Path $wtB 'b.txt') -Value 'x' -Encoding UTF8
+    Assert-Exit (Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-clean', '-Task', 'b', '-Files', 'b.txt', '-Message', 'b', '-WorktreeArea', $area)) 0 'commit b falhou'
+    # c permanece sujo (nao commitado)
+    Set-Content -LiteralPath (Join-Path $wtC 'c-nao-commitado.txt') -Value 'pendente' -Encoding UTF8
+
+    # previa por padrao: nada removido
+    $prev = Invoke-KitScript $repo 'Remove-BatchWorktrees.ps1' @('-BatchId', 'batch-2026-01-01-clean', '-WorktreeArea', $area)
+    Assert-True ($prev.Text -match 'PREVIA') 'deveria executar apenas previa sem -ConfirmValidated'
+    Assert-True (Test-Path -LiteralPath $wtA) 'previa nao deveria remover worktree a'
+
+    # execucao confirmada: a removido; b (nao integrada) e c (sujo) recusados
+    $rm = Invoke-KitScript $repo 'Remove-BatchWorktrees.ps1' @('-BatchId', 'batch-2026-01-01-clean', '-WorktreeArea', $area, '-ConfirmValidated')
+    Assert-True ($rm.Code -eq 2) 'remocao com recusas deveria exit 2'
+    Assert-True (-not (Test-Path -LiteralPath $wtA)) 'worktree a deveria ser removido'
+    Assert-True (-not (Test-KitBranchExists -MainRoot $repo -Branch 'task/batch-2026-01-01-clean/a')) 'branch a deveria ser removida'
+    Assert-True (Test-Path -LiteralPath $wtB) 'worktree b (nao integrada) deveria permanecer'
+    Assert-True (Test-KitBranchExists -MainRoot $repo -Branch 'task/batch-2026-01-01-clean/b') 'branch b deveria permanecer'
+    Assert-True (Test-Path -LiteralPath $wtC) 'worktree c (sujo) deveria permanecer'
+    Assert-True (Test-Path -LiteralPath $wtI) 'worktree de integracao deveria permanecer SEMPRE'
+    Assert-True (Test-KitBranchExists -MainRoot $repo -Branch 'int/batch-2026-01-01-clean') 'branch de integracao deveria permanecer SEMPRE'
+
+    # tentativa de remover via -Tasks int -> slug reservado
+    $resInt = Invoke-KitScript $repo 'Remove-BatchWorktrees.ps1' @('-BatchId', 'batch-2026-01-01-clean', '-WorktreeArea', $area, '-Tasks', 'int', '-ConfirmValidated')
+    Assert-True ($resInt.Code -ne 0) '-Tasks int deveria ser recusado (worktree de integracao intocavel)'
+
+    # -WhatIt com ConfirmValidated nao remove
+    $repo2 = New-TestRepo 't12b'
+    $area2 = Join-Path $script:AreaBase 't12b'
+    Assert-Exit (Invoke-KitScript $repo2 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-wi', '-Tasks', 'x', '-WorktreeArea', $area2)) 0 'inicializacao falhou'
+    $wtX = Join-Path $area2 'batch-2026-01-01-wi-x'
+    Set-Content -LiteralPath (Join-Path $wtX 'x.txt') -Value 'x' -Encoding UTF8
+    Assert-Exit (Invoke-KitScript $repo2 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-wi', '-Task', 'x', '-Files', 'x.txt', '-Message', 'x', '-WorktreeArea', $area2)) 0 'commit x falhou'
+    Assert-Exit (Invoke-KitScript $repo2 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-wi', '-Task', 'x', '-WorktreeArea', $area2)) 0 'merge x falhou'
+    $wi = Invoke-KitScript $repo2 'Remove-BatchWorktrees.ps1' @('-BatchId', 'batch-2026-01-01-wi', '-WorktreeArea', $area2, '-ConfirmValidated', '-WhatIf')
+    Assert-Exit $wi 0 'WhatIf falhou'
+    Assert-True (Test-Path -LiteralPath $wtX) '-WhatIf nao deveria remover worktree'
+}
+
+# ----------------------------------------------------------------------------
+# T13 operacoes fora do lote
+# ----------------------------------------------------------------------------
+It 'T13 Operacoes fora do lote sao recusadas (tarefa, lote e branch inexistente; branch errada)' {
+    $repo = New-TestRepo 't13'
+    $area = Join-Path $script:AreaBase 't13'
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-out', '-Tasks', 'login', '-WorktreeArea', $area)) 0 'inicializacao falhou'
+
+    $resGhost = Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-out', '-Task', 'ghost', '-WorktreeArea', $area)
+    Assert-True ($resGhost.Code -ne 0) 'merge de tarefa inexistente deveria falhar'
+
+    $resBatch = Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-nao-existe', '-Task', 'login', '-WorktreeArea', $area)
+    Assert-True ($resBatch.Code -ne 0) 'merge em lote inexistente deveria falhar'
+
+    $resRm = Invoke-KitScript $repo 'Remove-BatchWorktrees.ps1' @('-BatchId', 'batch-2026-01-01-nao-existe', '-WorktreeArea', $area, '-ConfirmValidated')
+    Assert-True ($resRm.Code -ne 0) 'remocao em lote inexistente deveria falhar'
+
+    $resSave = Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-out', '-Task', 'ghost', '-Files', 'x.txt', '-Message', 'x')
+    Assert-True ($resSave.Code -ne 0) 'commit em worktree nao registrado deveria falhar'
+
+    # worktree de integracao em branch errada -> destino recusado
+    $wtI = Join-Path $area 'batch-2026-01-01-out-int'
+    Set-Content -LiteralPath (Join-Path $wtI 'feat.txt') -Value 'x' -Encoding UTF8
+    Assert-Exit (Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-out', '-Task', 'int', '-Files', 'feat.txt', '-Message', 'int', '-WorktreeArea', $area)) 0 'commit int falhou'
+    $sw = Invoke-TestGit -Repo $wtI -GitArgs @('switch', '-c', 'ramo-falso')
+    Assert-Equal $sw.Code 0 'switch falhou'
+    $resWrong = Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-out', '-Task', 'login', '-WorktreeArea', $area)
+    Assert-True ($resWrong.Code -ne 0) 'merge com worktree de integracao em branch errada deveria falhar'
+    $null = Invoke-TestGit -Repo $wtI -GitArgs @('switch', 'int/batch-2026-01-01-out')
+}
+
+# ----------------------------------------------------------------------------
+# T14 caminhos e areas invalidos
+# ----------------------------------------------------------------------------
+It 'T14 Areas e caminhos invalidos falham claramente (area relativa, area sobre arquivo)' {
+    $repo = New-TestRepo 't14'
+    $resRel = Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-path', '-Tasks', 'login', '-WorktreeArea', 'area-relativa')
+    Assert-True ($resRel.Code -ne 0) 'area relativa deveria ser recusada'
+    $filePath = Join-Path $script:TempBase 't14-arquivo.txt'
+    Set-Content -LiteralPath $filePath -Value 'sou um arquivo, nao um diretorio'
+    $resFile = Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-path', '-Tasks', 'login', '-WorktreeArea', $filePath)
+    Assert-True ($resFile.Code -ne 0) 'area apontando para arquivo deveria falhar'
+}
+
+# ----------------------------------------------------------------------------
+# T15 sintaxe de scripts e configuracoes do template real
+# ----------------------------------------------------------------------------
+It 'T15 Sintaxe de todos os scripts do kit validada pelo parser do PowerShell' {
+    $files = @(Get-ChildItem -LiteralPath $script:KitDir -Filter '*.ps1' -File)
+    Assert-True ($files.Count -ge 8) 'kit deveria ter lib + 7 scripts'
+    foreach ($f in $files) {
+        $tokens = $null; $errors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors)
+        Assert-Equal @($errors).Count 0 "erro de sintaxe em $($f.Name)"
+    }
+}
+
+It 'T16 Configuracoes reais do template: JSONC valido, push negado, overlay com 9 personas' {
+    $root = $script:TemplateRoot
+    $cfg = ConvertFrom-KitJsonc -Path (Join-Path $root 'opencode.jsonc')
+    Assert-True ($null -ne $cfg.permissions) 'raiz sem permissions'
+    $pushDeny = @($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -eq 'git push *' -and $_.effect -eq 'deny' })
+    Assert-Equal $pushDeny.Count 1 'regra deny de git push ausente'
+    $kitAllows = @($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -like '*tools/batch/*' -and $_.effect -eq 'allow' })
+    Assert-True ($kitAllows.Count -ge 14) 'allowlists do kit ausentes/insuficientes'
+    Assert-True ($null -ne $cfg.policies) 'policies ausentes'
+    Assert-Equal @($cfg.policies | Where-Object { $_.resource -eq 'shell:git push *' -and $_.effect -eq 'deny' }).Count 1 'policy de push ausente'
+
+    $models = Test-KitModelsOverlay -Path (Join-Path $root '.opencode\opencode.jsonc')
+    Assert-Equal $models.Count 9 'overlay real deveria mapear as nove personas'
+
+    $null = ConvertFrom-KitJsonc -Path (Join-Path $root '.opencode\opencode.models.example.jsonc')
+}
+
+# ----------------------------------------------------------------------------
+# Resumo
+# ----------------------------------------------------------------------------
+Write-Host ""
+Write-Host "=== Resumo: PASSOS=$script:PassCount FALHAS=$script:FailCount ===" -ForegroundColor Cyan
+if ($script:FailCount -gt 0) {
+    Write-Host "Casos com falha:" -ForegroundColor Red
+    foreach ($c in $script:FailedCases) { Write-Host "  - $c" }
+}
+
+$keep = $KeepTemp -or ($script:FailCount -gt 0)
+if ($keep) {
+    Write-Host "Temporarios PRESERVADOS para inspecao: $script:TempBase" -ForegroundColor Yellow
+}
+else {
+    try { Remove-Item -LiteralPath $script:TempBase -Recurse -Force -ErrorAction Stop } catch {
+        Write-Warning "Nao foi possivel limpar temporarios: $($_.Exception.Message)"
+    }
+    Write-Host "Temporarios removidos: $script:TempBase"
+}
+
+if ($script:FailCount -gt 0) { exit 1 }
+exit 0
