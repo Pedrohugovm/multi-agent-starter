@@ -4,6 +4,11 @@
   "experimental": {
     "subagent_depth": 1
   },
+  // A area de worktrees (worktree.directory) fica no overlay local
+  // .opencode/opencode.jsonc (ignorado pelo Git) porque inclui o identificador
+  // especifico deste checkout. Convencao versionavel:
+  // $HOME/opencode-worktrees/<slug-da-pasta>-<6 hex do SHA-256 do caminho do checkout>.
+  // Ver docs/workflow/GIT_WORKTREES.md e ADR-001.
   "permissions": [
     { "action": "*", "resource": "*", "effect": "ask" },
     { "action": "read", "resource": "*", "effect": "allow" },
@@ -18,6 +23,8 @@
     { "action": "read", "resource": "*auth.json", "effect": "deny" },
     { "action": "read", "resource": ".aws/*", "effect": "deny" },
     { "action": "read", "resource": ".codex/auth.json", "effect": "deny" },
+    { "action": "glob", "resource": "*", "effect": "allow" },
+    { "action": "grep", "resource": "*", "effect": "allow" },
     { "action": "edit", "resource": "*", "effect": "allow" },
     { "action": "edit", "resource": "*.env*", "effect": "deny" },
     { "action": "edit", "resource": "*.env.example", "effect": "allow" },
@@ -28,8 +35,44 @@
     { "action": "edit", "resource": "*.p12", "effect": "deny" },
     { "action": "edit", "resource": "*.pfx", "effect": "deny" },
     { "action": "execute", "resource": "*", "effect": "deny" },
+    // Git somente-leitura: inspecao de estado sem aprovacao individual
+    // (mesmo padrao da documentacao oficial do OpenCode).
+    { "action": "shell", "resource": "git status", "effect": "allow" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "git show *", "effect": "allow" },
+    { "action": "shell", "resource": "git branch --list", "effect": "allow" },
+    { "action": "shell", "resource": "git branch --list *", "effect": "allow" },
+    { "action": "shell", "resource": "git worktree list", "effect": "allow" },
+    { "action": "shell", "resource": "git merge-base *", "effect": "allow" },
+    // Kit validado de lotes (docs/workflow/GIT_WORKTREES.md): prefixos exatos de
+    // invocacao; argumentos sao validados dentro de cada script (identificador do
+    // lote, worktree registrado, branch atual, escopo, arquivos do commit). Nao
+    // use allowlists genericas de escrita git (add/commit/merge) - operacoes de
+    // escrita passam somente por estes scripts.
+    { "action": "shell", "resource": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Initialize-Batch.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Get-BatchStatus.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Recover-Batch.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Remove-BatchWorktrees.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Save-TaskCommit.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Merge-TaskBranch.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Sync-ModelsOverlay.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/batch/Initialize-Batch.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/batch/Get-BatchStatus.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/batch/Recover-Batch.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/batch/Remove-BatchWorktrees.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/batch/Save-TaskCommit.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/batch/Merge-TaskBranch.ps1 *", "effect": "allow" },
+    { "action": "shell", "resource": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/batch/Sync-ModelsOverlay.ps1 *", "effect": "allow" },
+    // Publicacao e proibida em sessoes de agente (decisao ADR-001): push negado
+    // por regra e por policy; aprovacoes salvas nunca sobrepoem um deny.
+    { "action": "shell", "resource": "git push *", "effect": "deny" },
     { "action": "external_directory", "resource": "*", "effect": "ask" }
+  ],
+  "policies": [
+    { "action": "tool.use", "resource": "shell:git push *", "effect": "deny" }
   ]
 }
-
-

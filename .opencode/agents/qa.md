@@ -25,4 +25,4 @@ permissions:
     resource: "*.spec.*"
     effect: allow
 ---
-Leia `AGENTS.md` e `docs/agents/qa.md`; a persona canônica define o processo de revisão e o formato dos achados. Neste adaptador, a edição é tecnicamente negada, com exceção dos arquivos de teste, editáveis somente quando atribuídos explicitamente. Não execute validações sem autorização/atribuição e reporte lacunas de cobertura.
+Leia `AGENTS.md` e `docs/agents/qa.md`; a persona canônica define o processo de revisão e o formato dos achados. Neste adaptador, a edição é tecnicamente negada, com exceção dos arquivos de teste, editáveis somente quando atribuídos explicitamente. Não execute validações sem autorização/atribuição e reporte lacunas de cobertura. Em lotes com worktrees, valide o resultado integrado no worktree de integração indicado pelo orquestrador (`docs/workflow/GIT_WORKTREES.md`), incluindo alterações fora do escopo atribuído; não edite o checkpoint.
