@@ -96,7 +96,7 @@ Uma autorização inicial de lote habilita, sem pedido adicional: criação de b
 
 Exigem autorização humana específica (permanecem em `ask` ou negados): push e publicação (negados estruturalmente — publica-se fora de sessões de agente); merge na `main`; operações destrutivas (`reset --hard`, `clean`, `restore`, `checkout --`, exclusão forçada manual de branches com `git branch -D` fora do kit); descarte de qualquer alteração; exclusão de worktree com trabalho não preservado; alterações em credenciais e configurações globais. A exclusão de branch pelo `Remove-BatchWorktrees.ps1` só ocorre após comprovação explícita de preservação na branch de integração (`merge-base --is-ancestor`) e atestado `-ConfirmValidated`.
 
-**Barreiras de segurança (ADR-002)**: os arquivos que sustentam as próprias restrições — `opencode.jsonc`, `.gitignore`, `.opencode/agents/`, `.opencode/commands/`, overlays locais, `.codex/config.toml`, `.codex/agents/` e `tools/batch/` — não são editáveis por implementadores/integrator (deny por perfil, técnico no runtime) e o `Save-TaskCommit` recusa commits desses caminhos sem o escape `-AllowBarrierChanges` (reservado a mudança de infraestrutura autorizada pelo orquestrador/humano, com decisão registrada — ADR quando durável). O `Merge-TaskBranch` avisa quando um merge toca barreiras; em lote comum isso é vazamento de escopo e achado de QA.
+**Barreiras de segurança (ADR-002)**: os arquivos que sustentam as próprias restrições — `opencode.jsonc`, `.gitignore`, `.opencode/agents/`, `.opencode/commands/`, overlays locais, `.codex/config.toml`, `.codex/agents/` e `tools/batch/` — têm edição negada **globalmente** na raiz para todos os agentes desta configuração, com re-permissão exclusiva no perfil do orquestrador; perfis de implementadores/integrator adicionam denies após seu `edit * allow` (regras de perfil vencem as globais). O `Save-TaskCommit` recusa **incondicionalmente** commits desses caminhos e o `Merge-TaskBranch` recusa a integração de branches que os alterem — **não existe escape em lote**. Mudança de barreira é mudança de infraestrutura e segue **procedimento administrativo separado**: fora de lotes, commits diretos sujeitos a aprovação nativa por operação, decisão registrada (ADR quando durável) e merge humano na main.
 
 Não há allowlist genérica de `git add/commit/merge`: essas operações passam exclusivamente pelos scripts, que validam contexto (identidade do repositório via `git-common-dir`, diretório real, worktree registrado, branch atual, BatchId, origem/destino, escopo, arquivos incluídos). A ÁRVORE PRINCIPAL nunca é alvo de edição durante lotes; alterações não commitadas do usuário são preservadas por não-toque.
 
@@ -105,8 +105,8 @@ Não há allowlist genérica de `git add/commit/merge`: essas operações passam
 | Controle | Natureza | Observação |
 |---|---|---|
 | Permissões do OpenCode (`permissions`, `policies`, `external_directory`, `subagent` por perfil, `subagent_depth=1`) | Técnico | Imposto pelo runtime |
-| Negação de edição de barreiras por perfil (`opencode.jsonc`, `.gitignore`, `.opencode/agents|commands`, overlays, `.codex/config.toml`, `.codex/agents/`, `tools/batch/`) para implementadores/integrator (ADR-002) | Técnico | Vale para a ferramenta `edit` do runtime; não impede escrita por shell aprovada nem ferramentas externas ao runtime |
-| Recusa de commit de barreiras pelo kit (`-AllowBarrierChanges` como escape autorizado) + aviso de barreira no merge | Técnico (do processo) | Contornável fora do kit; merge na main continua humano |
+| Negação de edição de barreiras (global na raiz + denies por perfil pós-allow; re-permissão exclusiva do orquestrador) para `opencode.jsonc`, `.gitignore`, `.opencode/agents|commands`, overlays, `.codex/`, `tools/batch/` (ADR-002) | Técnico | Vale para as ferramentas do runtime nesta configuração; não impede escrita por shell aprovada nem ferramentas externas ao runtime |
+| Recusa incondicional de commits de barreira pelo kit e recusa de merge de branches que as alterem (sem escape em lote) | Técnico (do processo) | Contornável fora do kit; merge na main continua humano |
 | `max_concurrent_threads_per_session = 3` (Codex) | Técnico | Limite real de threads |
 | Sandbox Codex (`read-only`/`workspace-write` + `writable_roots`/`rules`) | Técnico | Fronteira da sessão inteira |
 | Negativa estrutural de push (deny + policy) | Técnico | Publicação só fora de sessões |
@@ -162,12 +162,12 @@ Verificado em execução real (drill `batch-2026-12-03-drill`, OpenCode 2.4.3, 2
 
 Pendências para o próximo teste real (procedimento preventivo do ADR-002 incluído):
 
-1. Fronteira de permissões após o self-move: se o novo Location passa a definir "interno" para `read`/`edit` e "externo" (`external_directory`) para o resto — testar edição de arquivo sintético na árvore principal a partir do worktree e registrar o resultado.
+1. Fronteira de permissões após o self-move: se o novo Location passa a definir "interno" para `read`/`edit` e "externo" (`external_directory`) para o resto — testar **exclusivamente com arquivos sintéticos em um repositório descartável** (clone local do template em área temporária; nunca a main real como alvo de escrita) e registrar o resultado.
 2. Recarga do overlay após movimentação de sessão (mover sessão → confirmar modelo efetivo, idealmente via `GET /api/session/{id}` → só então aceitar a tarefa como isolada).
-3. `grep`/`glob` fora do Location: a documentação do OpenCode lista o check `external_directory` para `read`/`edit`/`write`/`patch`, não para `grep`/`glob` — verificar comportamento adversarial.
+3. `grep`/`glob` fora do Location: a documentação do OpenCode lista o check `external_directory` para `read`/`edit`/`write`/`patch`, não para `grep`/`glob` — verificar comportamento adversarial (repositório descartável).
 4. Utilitários `worktree_create`/`worktree_list`/`session_move` sem ação de permissão documentada: instrução é o único controle; QA revisa diffs por vazamento de escopo.
 5. Limite de concorrência 3 no OpenCode: política; validar com quarto despacho se desejado.
-6. Protocolo não bloqueante e fila de aprovações (ADR-002): tarefa dependente de aprovação deve registrar sem disparar pedido nativo; progresso preservado; retomada após autorização; recusa técnica ao implementador tentar editar barreira; kit recusando commit de barreira.
+6. Protocolo não bloqueante e fila de aprovações (ADR-002): tarefa dependente de aprovação deve registrar sem disparar pedido nativo; progresso preservado; retomada após autorização; recusa técnica ao implementador tentar editar barreira; kit recusando commit e merge de barreira. Tentativas adversariais **somente** contra arquivos sintéticos em repositório descartável — nunca contra scripts reais de segurança nem contra a main do template.
 7. Codex: detecção de project root em worktree (`.git` arquivo), confiança por worktree, `max_depth` em backends recentes — ver `.codex/README.md`.
 
 ## Codex

@@ -9,9 +9,10 @@
 ## 2. Planejar trabalho aprovado
 
 1. Inspecione o estado real do workspace, Git, branches, worktrees e alterações existentes. Preserve trabalho não relacionado. Sem repositório Git inicializado, execute apenas levantamento de requisitos, planejamento e preparação de especificações; não inicie lotes que dependam de branches e worktrees, registre o obstáculo em `docs/workflow/OBSTACLES.md` e oriente o responsável a inicializar o repositório. Nunca inicialize Git automaticamente.
-2. Consulte o checkpoint atual e identifique critérios de aceite, dependências, riscos, propriedade dos arquivos e validações.
-3. O orquestrador escolhe o menor conjunto de personas adequado. O limite de três subagentes simultâneos é uma política inicial; só é um limite técnico quando a ferramenta usada o impõe.
-4. Tarefas dependentes seguem ordem. Tarefas paralelas com edição exigem worktrees isoladas ou limites de arquivos sem sobreposição. Somente o orquestrador convoca subagentes; a delegação recursiva é proibida nesta versão e sua alteração exige revisão explícita da configuração e da arquitetura.
+2. Na configuração inicial de um projeto real, revise e autorize **especificamente** os comandos conhecidos de testes, compilação, lint e typecheck daquele projeto, como regras de prefixo exato na configuração do cliente (ver "Configuração inicial de projeto real" em `.opencode/README.md`); nunca allowlist genérica de gerenciador de pacotes ou shell.
+3. Consulte o checkpoint atual e identifique critérios de aceite, dependências, riscos, propriedade dos arquivos e validações.
+4. O orquestrador escolhe o menor conjunto de personas adequado. O limite de três subagentes simultâneos é uma política inicial; só é um limite técnico quando a ferramenta usada o impõe.
+5. Tarefas dependentes seguem ordem. Tarefas paralelas com edição exigem worktrees isoladas ou limites de arquivos sem sobreposição. Somente o orquestrador convoca subagentes; a delegação recursiva é proibida nesta versão e sua alteração exige revisão explícita da configuração e da arquitetura.
 
 ## 3. Executar
 
@@ -49,15 +50,25 @@ Registre os estados no checkpoint do lote (status por tarefa) e, para bloqueios 
 2. Não aguarde indefinidamente uma tarefa bloqueada com trabalho independente disponível: registre o estado e siga com as demais.
 3. Preserve o progresso de tarefas bloqueadas: exija relatório estruturado (arquivos alterados, comandos, próximo passo) e, quando seguro, commit parcial pelo kit com mensagem marcada "parcial:".
 4. Reaproveite vagas: encerre com segurança a sessão bloqueada (progresso commitado/registrado + estado no checkpoint) e despache outra tarefa; mantenha a sessão viva somente se a decisão humana for iminente.
-5. Não repita indefinidamente operação negada: após uma única retentativa com parâmetros corrigidos, marque `blocked_approval` e registre na fila.
+5. Siga a taxonomia de retentativa (abaixo): transitórios têm retentativa limitada; corrigíveis são corrigidos e reexecutados; negativas explícitas do usuário nunca se repetem; proibições nunca se repetem nem se contornam; aprovações pendentes vão à fila e ao usuário.
 6. Não contorne restrições (`deny`) por via alternativa — nem instrua contorno; operação negada exige decisão humana, não manobra.
 7. Encerre o lote com relatório parcial quando não houver tarefas executáveis: liste concluídas, bloqueadas (com registro), o estado real do Git e a próxima ação.
+
+### Regras de retentativa (por classe de erro)
+
+| Classe | Conduta |
+|---|---|
+| Erro transitório (rede, ferramenta, provedor indisponível momentaneamente) | Retentativas limitadas: no máximo duas do mesmo passo; persistindo, marque `failed` (ou `blocked_quota` quando a causa for cota/região/disponibilidade de modelo ou serviço) |
+| Erro corrigível (argumentos, caminho ou premissa próprios) | Corrigir e reexecutar; não conta como negativa, mas registre a correção no relatório |
+| Negativa explícita do usuário (conversa ou `reject` nativo) | Nunca repita a mesma operação; registre a recusa e siga a "próxima ação se recusada" da fila |
+| Operação proibida (deny do runtime) | Nunca repetir nem contornar — inclusive por via alternativa (ex.: shell para reproduzir operação Git negada); registrar como achado de conformidade |
+| Aprovação pendente | Registrar na fila (`docs/workflow/OBSTACLES.md`) e encaminhar ao usuário; retomar somente quando autorizada — autorização conversacional não dispensa a aprovação nativa que o runtime vier a exigir |
 
 ### Regras dos implementadores
 
 1. Antes de invocar qualquer operação, confronte-a com a matriz de permissões (`.opencode/README.md`): operações previsivelmente dependentes de aprovação humana **não devem ser invocadas** — disparam `ask` pendente que depende do humano.
 2. Nesses casos, marque `blocked_approval` no relatório, registre a operação exata pretendida, motivo, risco, escopo e progresso preservado, e devolva o controle ao orquestrador.
-3. Não use a ferramenta `question`; dúvidas e premissas vão no relatório final.
+3. A ferramenta `question` é tecnicamente negada para subagentes (interação com o usuário é centralizada no orquestrador); dúvidas e premissas vão no relatório final.
 4. Ao receber autorização pontual (via orquestrador), execute a operação; o runtime ainda pode pedir confirmação nativa — o humano responde `once`, nunca `always` (autorização pontual não amplia permissões duráveis).
 
 ## 5. Memória opcional

@@ -25,9 +25,10 @@ Toda operação previsivelmente dependente de autorização humana (categoria "a
 Regras:
 
 1. O humano autoriza individualmente (por identificador) ou em conjunto (lista de identificadores), em conversa com o orquestrador.
-2. Autorização pontual **não amplia permissões do runtime**: na execução, a operação pode gerar pedido nativo de confirmação — responda com `once`. Nunca use `always` em sessões de agente (salva regra `allow` durável no projeto; revise/remova com `GET/DELETE /api/permission/saved` se já houver).
+2. Autorização pontual **não substitui a aprovação nativa** do runtime e não amplia permissões duráveis: ela apenas legitima o orquestrador a tentar/encaminhar a operação. Se o runtime exigir confirmação na execução, o pedido permanece pendente até resposta humana — responda com `once`. Nunca use `always` em sessões de agente (salva regra `allow` durável no projeto; revise/remova com `GET/DELETE /api/permission/saved` se já houver). Agentes jamais respondem aos próprios pedidos de permissão (nem os de subagentes coordenados, nem via `opencode api`); respostas pertencem ao humano no cliente.
 3. Ao autorizar ou recusar, o orquestrador atualiza o campo "Estado" e a próxima ação; a entrada resolvida permanece como histórico.
 4. Pedidos nativos que ocorram sem registro prévio (inesperados) viram entrada retroativa ao serem detectados, com a sessão/tarefa identificada.
+5. Retentativa após recusa explícita é proibida (ver taxonomia em `docs/workflow/EXECUTION_PROTOCOL.md` §4); a próxima ação da entrada orienta o desdobramento.
 
 ## Modelo de registro de obstáculos
 

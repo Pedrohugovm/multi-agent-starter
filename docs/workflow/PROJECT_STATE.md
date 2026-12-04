@@ -14,11 +14,12 @@ Este arquivo descreve o estado inicial esperado ao adotar o template. Substitua 
 
 ## Infraestrutura de execução
 
-- [x] Kit PowerShell de lotes em `tools/batch/` (inicialização, status, commit validado, integração validada, recuperação, limpeza segura, replicação de overlay) com testes determinísticos (21/21), incluindo proteção de barreiras de segurança no commit e aviso no merge (ADR-002).
+- [x] Kit PowerShell de lotes em `tools/batch/` (inicialização, status, commit validado, integração validada, recuperação, limpeza segura, replicação de overlay) com testes determinísticos (21/21), incluindo recusa incondicional de commits e merges de barreiras de segurança (ADR-002, sem escape em lote).
 - [x] Área de worktrees por projeto fora da árvore (`~/opencode-worktrees/<id>/`) com unicidade entre checkouts.
-- [x] Permissões classificadas em matriz de quatro categorias (`.opencode/README.md`): leitura/descoberta/inspeção Git/kit liberados; barreiras de segurança não editáveis por implementadores (deny por perfil) e não commitáveis sem escape autorizado; push negado estruturalmente (ADR-002).
-- [x] Protocolo de execução não bloqueante com estados (`docs/workflow/EXECUTION_PROTOCOL.md` §4) e fila de aprovações em `docs/workflow/OBSTACLES.md`.
-- [ ] Verificações de runtime restantes (fronteira de escrita externa após self-move, modelo efetivo por worktree, sobreposição temporal exata, protocolo preventivo sob tarefa bloqueada) pendentes do próximo teste real.
+- [x] Permissões classificadas em matriz de quatro categorias (`.opencode/README.md`): leitura/descoberta/inspeção Git/kit liberados; barreiras de segurança com edição negada globalmente (re-permitida só ao orquestrador, via procedimento administrativo separado) e denies por perfil pós-allow para implementadores; `question` negado para subagentes (interação centralizada no orquestrador); push negado estruturalmente (ADR-002).
+- [x] Protocolo de execução não bloqueante com estados e taxonomia de retentativas (`docs/workflow/EXECUTION_PROTOCOL.md` §4) e fila de aprovações em `docs/workflow/OBSTACLES.md`; autorização conversacional não substitui aprovação nativa.
+- [x] Etapa de configuração inicial documentada para projetos reais autorizarem especificamente seus comandos conhecidos de teste/compilação/lint/typecheck (`.opencode/README.md`); o template permanece sem allowlists genéricas.
+- [ ] Verificações de runtime restantes (fronteira de escrita externa após self-move, modelo efetivo por worktree, sobreposição temporal exata, protocolo preventivo sob tarefa bloqueada) pendentes do próximo teste real — exclusivamente com arquivos sintéticos em repositório descartável.
 
 ## Clientes de desenvolvimento
 
