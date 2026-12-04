@@ -18,6 +18,15 @@ Conforme a documentação oficial do Codex (Subagents e Configuration Reference)
 - `config.toml` fixa `max_depth = 1`. Limitação: relatos de terceiros sobre backends recentes do Codex indicam que essa chave pode ser ignorada e que subagentes podem receber ferramentas de spawn; a proibição documental é o controle primário e a profundidade deve ser revalidada em runtime.
 - O template não fixa `model` nem `agents.default_subagent_model`: permanece independente de provedor.
 
+## Lotes com worktrees (compatibilidade C1/C2)
+
+Subagentes do Codex herdam o sandbox e o modo de permissão da sessão, e não há diretório de trabalho por subagente — portanto **não existe isolamento técnico por worktree entre subagentes de uma mesma sessão** (ver `docs/workflow/GIT_WORKTREES.md`).
+
+- **Modo C1 (soft-isolado, compatível agora)**: uma única sessão com `sandbox_mode = "workspace-write"`; a área de worktrees do projeto é adicionada como raiz gravável por sessão (`--add-dir` na linha de comando) ou em `.codex/config.local.toml` (ignorado pelo Git; contém apenas caminhos locais da máquina, nunca em arquivos versionados). Subagentes paralelos respeitam o worktree atribuído por instrução — o isolamento entre worktrees é **comportamental e deve ser declarado como tal**, nunca assumido. Integração usa os mesmos scripts validados de `tools/batch/`. Em `workspace-write`, `.git/` é protegido: `git commit` pode exigir aprovação; use `rules` (execpolicy) do Codex para autorizar comandos Git locais específicos, nunca para push.
+- **Modo C2 (multiprocesso, não implementado nesta etapa)**: uma sessão `codex exec --cd <worktree>` por tarefa oferece isolamento real por processo, ao custo de perder a supervisão por thread e exigir orquestração por scripts. Documentado apenas; não desenvolver agora.
+- **Modo sequencial** permanece a alternativa segura quando o isolamento comportamental não for aceitável.
+- Verificações pendentes de runtime: detecção de project root em worktree (`.git` arquivo, não diretório) e confiança por worktree para carregar `.codex/` de projeto.
+
 ## Diferenças funcionais em relação ao adaptador OpenCode
 
 | Aspecto | OpenCode | Codex |
@@ -27,6 +36,7 @@ Conforme a documentação oficial do Codex (Subagents e Configuration Reference)
 | Permissões por agente | Frontmatter `permissions` com allow/deny por ação/recurso | Sem permissões por agente; sandbox/aprovações vêm da sessão principal e instruções não são limites técnicos |
 | Impedir subdelegação | Perfis negam a ação `subagent` e `experimental.subagent_depth = 1` | `max_depth = 1` no backend v1; possivelmente ignorado em backends atuais — instruções são o controle primário |
 | Roteamento de modelos | Overlay local `.opencode/opencode.jsonc` (ignorado pelo Git; exemplo versionável em `opencode.models.example.jsonc`) | Campo `model` por agente ou `agents.default_subagent_model`; o template não fixa nenhum |
+| Isolamento paralelo por worktree | Self-move de sessão + fronteira `external_directory` (técnico, validação de runtime pendente) | Sandbox herdado pela sessão; sem cwd por subagente — C1 é comportamental, C2 multiprocesso não implementado |
 
 ## Memória opcional
 
