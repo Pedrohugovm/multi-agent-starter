@@ -1,6 +1,6 @@
 ﻿# Estado do template
 
-Este arquivo descreve o estado inicial esperado ao adotar o template. Substitua os itens pelos fatos do projeto após a configuração inicial. Os registros detalhados do ambiente de teste deste workspace ficam em `docs/workflow/EXECUTION_LOG.md` (seção "Registros do ambiente de teste") e não devem ser distribuídos com o template.
+Este arquivo descreve o estado inicial esperado ao adotar o template. Substitua os itens pelos fatos do projeto após a configuração inicial. Os registros detalhados do ambiente de teste deste workspace ficam em `docs/workflow/EXECUTION_LOG.local.md` (arquivo local, ignorado pelo Git) e não devem ser distribuídos com o template.
 
 ## Infraestrutura documental
 
@@ -8,13 +8,20 @@ Este arquivo descreve o estado inicial esperado ao adotar o template. Substitua 
 - [x] Personas canônicas em `docs/agents/`.
 - [x] Modelo de contexto do produto.
 - [x] Modelos de especificação, decisão, obstáculo e checkpoint.
+- [x] Runbook de lotes com branches/worktrees (`docs/workflow/GIT_WORKTREES.md`) e ADR-001.
 - [ ] Contexto e regras do produto preenchidos e revisados.
-- [ ] Repositório e branch-base configurados pelo responsável pelo projeto.
+- [x] Repositório e branch-base configurados pelo responsável pelo projeto (local; sem remoto).
+
+## Infraestrutura de execução
+
+- [x] Kit PowerShell de lotes em `tools/batch/` (inicialização, status, commit validado, integração validada, recuperação, limpeza segura, replicação de overlay) com testes determinísticos (17/17).
+- [x] Área de worktrees por projeto fora da árvore (`~/opencode-worktrees/<id>/`) com unicidade entre checkouts.
+- [ ] Verificações de runtime (self-move de subagentes, recarga de overlay, fronteira de permissões) pendentes do teste real de delegação.
 
 ## Clientes de desenvolvimento
 
-- [x] Perfis e configuração do Codex cobrindo as nove personas (oito convocáveis; orquestrador representado pela sessão principal — ver `.codex/README.md`).
-- [x] Adaptador de projeto do OpenCode configurado (perfis, comandos e permissões-base).
+- [x] Perfis e configuração do Codex cobrindo as nove personas (oito convocáveis; orquestrador representado pela sessão principal — ver `.codex/README.md`) e modos de compatibilidade com worktrees C1/C2 documentados.
+- [x] Adaptador de projeto do OpenCode configurado (perfis, comandos e permissões de lote; push negado estruturalmente).
 - [x] Validação inicial de runtime executada no OpenCode 2.4.3 (descoberta, delegação paralela, execução assíncrona e consolidação); validações restantes listadas abaixo.
 - [ ] Outros clientes configurados, se aplicável.
 
