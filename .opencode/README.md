@@ -33,31 +33,42 @@ Classificação canônica das operações em quatro categorias (decisão: `docs/
 
 - Operações do kit (`Initialize-Batch`, `Save-TaskCommit`, `Merge-TaskBranch`, `Sync-ModelsOverlay`, `Recover-Batch`, `Get-BatchStatus`, `Remove-BatchWorktrees` com `-ConfirmValidated`): o allow técnico é incondicional na config, mas os scripts recusam qualquer operação fora de um lote registrado/validado; a autorização do lote pelo humano habilita essas operações sem pedidos adicionais. Lote não autorizado ⇒ os próprios scripts recusam (técnico de processo, contornável fora do kit).
 - Commit/integração do trabalho aprovado no escopo atribuído (`-Scope`, lista exata de arquivos).
-- Commits de **barreiras** são recusados dentro desta categoria: exigem o escape explícito `-AllowBarrierChanges`, reservado a mudança de infraestrutura autorizada pelo orquestrador/humano com decisão registrada.
+- Commits e merges de **barreiras** são recusados **incondicionalmente** — não existe escape em lote. Mudança de barreira é mudança de infraestrutura e segue **procedimento administrativo separado**: fora de lotes, commits diretos sujeitos a aprovação nativa por operação, decisão registrada (ADR quando durável) e merge humano na main.
 
 ### C. Dependentes de aprovação humana (ask)
 
-- **Qualquer shell não coberto por allow**: compiladores, testes/compilação ad hoc do produto, `npm` etc. Projetos concretos adicionam allowlist própria de testes/compilação **conhecidos** no setup — nunca genérica.
+- **Qualquer shell não coberto por allow**: compiladores, testes/compilação ad hoc do produto, `npm` etc. Projetos concretos adicionam allowlist própria de testes/compilação **conhecidos** no setup (ver "Configuração inicial de projeto real") — nunca genérica.
 - **Comandos encadeados** com qualquer subcomando fora das categorias A/B (o scanner avalia cada subcomando; cadeia inteira com componentes liberados é liberada).
 - **Redirecionamentos/parâmetros de saída não inferíveis**, sintaxe malformada e avaliação dinâmica (`eval`): pedem aprovação única do comando inteiro mais `external_directory *`.
 - **Acesso externo ao Location**: `external_directory *` ask para `read`/`edit`/`write`/`patch` e diretórios inferidos de shell.
 - **Rede**: `webfetch`, `websearch`.
-- **`question` em subagentes** (o orquestrador tem `question *` liberado; subagentes devem devolver dúvidas no relatório, não perguntar).
 - **Ferramentas MCP** (`<server>_<tool>`).
-- **Git não listado em A** (ex.: `git add`/`commit`/`merge` diretos, `git stash`, `git switch`): o orquestrador em trabalho solo pede e o humano decide; em lotes, o caminho é o kit (categoria B).
+- **Git não listado em A** (ex.: `git add`/`commit`/`merge` diretos, `git stash`, `git switch`): o orquestrador em trabalho solo pede e o humano decide; em lotes, o caminho é o kit (categoria B). É também o caminho do procedimento administrativo de mudança de barreira.
 
 ### D. Proibidas (deny)
 
 - `git push *` — deny por regra **e** por policy; aprovações salvas nunca sobrepõem um deny. Publicação ocorre fora de sessões de agente.
 - Code Mode (`execute *`) — negado em sessões de agente.
 - **Credenciais e segredos** — leitura e edição negadas: `*.env*` (exceto `.env.example`), `*secret*`, `*credential*`, `*.pem|*.key|*.p12|*.pfx`, `*auth.json`, `.aws/*`, `.codex/auth.json`.
-- **Barreiras de segurança** — edição negada **por perfil** para implementadores e integrator: `opencode.jsonc`, `.gitignore`, `.opencode/agents/*`, `.opencode/commands/*`, `.opencode/opencode.jsonc`, `.opencode/opencode.local.*`, `.codex/*`, `tools/batch/*`. O orquestrador permanece o único editor (mudança de infraestrutura: escopo autorizado, escape `-AllowBarrierChanges` no commit, ADR quando durável).
+- **Barreiras de segurança** — edição negada **globalmente** na raiz para todos os agentes desta configuração (inclusive sessões com agentes padrão como `build`/`plan`/`general`): `opencode.jsonc`, `.gitignore`, `.opencode/agents/*`, `.opencode/commands/*`, `.opencode/opencode.jsonc`, `.opencode/opencode.local.*`, `.codex/*`, `tools/batch/*`. Exceção única: o perfil do orquestrador re-permite edição (regra de perfil vence a global) — mudança de barreira segue o procedimento administrativo da categoria B. Perfis de implementadores/integrator carregam denies adicionais **após** seu `edit * allow`, pois regras de perfil anexam depois das globais e venceriam a negação. O kit reforça: commits e merges de barreira recusados incondicionalmente.
+- **`question` para subagentes** — negado globalmente; o orquestrador re-permite (regra de perfil). Interação com o usuário fica centralizada no orquestrador; subagentes devolvem dúvidas no relatório final. Sem incompatibilidade relevante identificada: subagentes já operavam por relatório; uma eventual tentativa recebe negação técnica do runtime e deve ser tratada no relatório.
 - **Delegação recursiva** — `subagent` negado em todos os perfis subagentes; `subagent_depth` = 1; somente o orquestrador convoca, por persona específica.
 
-### Risco residual assumido (declaração honesta)
+### Configuração inicial de projeto real
+
+O template não traz allowlists de testes/compilação — cada projeto real autoriza os **seus** comandos conhecidos no setup, com revisão humana explícita:
+
+1. Liste os comandos efetivamente usados no projeto para testes, compilação, lint e typecheck (ex.: `npm test`, `npm run lint`, `dotnet build`, `pytest`, `ruff check`).
+2. Verifique o que cada comando pode fazer (escrita de cache, rede, execução de código arbitrário) antes de autorizar.
+3. Adicione regras de **prefixo exato** por comando na configuração do projeto (não no template genérico), uma a uma, com revisão do humano; prefira as variantes mais restritas (ex.: `npm test *` em vez de `npm *`).
+4. Revisite a lista quando o build do projeto mudar; erros transitórios de comando não-allowlistado devem ser registrados na fila de aprovações, não resolvidos com allowlist genérica.
+
+### Risco residual assumido (declaração honesta — não é sandbox)
 
 - A allowlist de shell casa **prefixos de invocação**; argumentos de escrita de comandos liberados (ex.: `git diff --output=<caminho>`) e escritas internas de scripts são invisíveis à inferência do scanner (best-effort). Mitigações: commits somente pelo kit (lista exata de arquivos), QA revisa diffs por vazamento de escopo, merge na main é humano.
-- A negação de edição de barreiras vale para a ferramenta `edit` do runtime; escrita por shell (ex.: `Set-Content`) ou por ferramentas externas ao runtime exige aprovação ou acontece fora do alcance dele — o runtime não impede o usuário do sistema operacional.
+- A negação de edição de barreiras vale para as ferramentas do runtime (`edit`/`write`/`patch`) **nesta configuração de projeto**: sessões abertas em outra Location, outro repositório ou com configuração que não inclua estas regras não estão protegidas por elas. Políticas adicionais de agentes padrão (ex.: `build` permite perguntas) vêm **antes** das regras de projeto, então os denies globais aqui prevalecem para elas também — exceto se um agente padrão re-permitir algo explicitamente; revise se depender de agentes fora do template.
+- Escrita por **shell** (`Set-Content`, redirecionamento) continua possível, mas exige aprovação humana (categoria C) — o pedido nativo é a barreira. Escrita por **ferramentas externas ao runtime** (editores, scripts do próprio usuário, outros processos) está fora do alcance do OpenCode; o controle restante é a revisão de diffs (QA + merge humano) e o `git status` por inspeção.
+- Commits de barreira por `git` direto no worktree continuam tecnicamente possíveis com aprovação humana; o kit os recusa, o `Merge-TaskBranch` recusa a integração e o QA trata como vazamento de escopo — mas nenhum mecanismo impede um usuário determinado do sistema operacional. Isto é redução de risco em camadas, não sandbox.
 - Utilitários nativos (`opencode_session_move`, `opencode_worktree_*`) sem ação de permissão documentada: controle por instrução e revisão de diffs.
 - Arquivos ignorados (overlay local) podem ser modificados fora do Git; o kit os exclui de commits e valida provedores/completeza ao replicar.
 
@@ -78,3 +89,5 @@ Limitações (sem equivalente nativo):
 - `POST /api/location/reload` cancela **todas** as permissões pendentes da Location: evite recarregar config com pedidos em espera.
 
 Conclusão adotada (ADR-002): o caminho primário é o **protocolo preventivo** — implementadores identificam previamente operações da categoria C, registram na fila (`docs/workflow/OBSTACLES.md`) e devolvem o controle; pedidos nativos que ainda ocorram são respondidos pelo humano com `once` (nunca `always`) na TUI. Sem plugins, daemons ou serviços adicionais.
+
+Autorização conversacional **não substitui** a aprovação nativa exigida pelo runtime: ela apenas legitima o orquestrador a tentar/encaminhar a operação; se o runtime pedir confirmação, o pedido permanece pendente até resposta humana no cliente. **Agentes jamais respondem ou aprovam seus próprios pedidos de permissão** — nem os de subagentes sob sua coordenação, nem via `opencode api`: um agente que respondesse `.../permission/.../reply` estaria concedendo permissão a si mesmo, derrotando o desenho. Responder pedidos é ato do humano no cliente (TUI/web) ou de um cliente dedicado com autorização humana explícita.

@@ -40,6 +40,27 @@
     { "action": "edit", "resource": "*.key", "effect": "deny" },
     { "action": "edit", "resource": "*.p12", "effect": "deny" },
     { "action": "edit", "resource": "*.pfx", "effect": "deny" },
+    // Barreiras de seguranca (ADR-002): negacao GLOBAL de edicao dos arquivos
+    // que sustentam as proprias restricoes (permissoes, perfis, comandos, kit,
+    // sandbox do Codex, .gitignore). Vale para todos os agentes desta
+    // configuracao - inclusive sessoes com agentes padrao (build/plan/general).
+    // Excecao unica: o perfil do orquestrador re-permite edicao (acima na
+    // ordem de perfil) para mudanca de infraestrutura via procedimento
+    // administrativo separado. Perfis com "edit * allow" (implementadores e
+    // integrator) carregam denies adicionais APOS o allow generico, pois regras
+    // de perfil sao anexadas por ultimo e venceriam a negacao global.
+    { "action": "edit", "resource": "opencode.jsonc", "effect": "deny" },
+    { "action": "edit", "resource": ".gitignore", "effect": "deny" },
+    { "action": "edit", "resource": ".opencode/agents/*", "effect": "deny" },
+    { "action": "edit", "resource": ".opencode/commands/*", "effect": "deny" },
+    { "action": "edit", "resource": ".opencode/opencode.jsonc", "effect": "deny" },
+    { "action": "edit", "resource": ".opencode/opencode.local.*", "effect": "deny" },
+    { "action": "edit", "resource": ".codex/*", "effect": "deny" },
+    { "action": "edit", "resource": "tools/batch/*", "effect": "deny" },
+    // Interação com o usuário fica centralizada no orquestrador: subagentes
+    // não perguntam; dúvidas vão no relatório final. Negação global;
+    // o perfil do orquestrador re-permite "question" (regra de perfil vence).
+    { "action": "question", "resource": "*", "effect": "deny" },
     { "action": "execute", "resource": "*", "effect": "deny" },
     // Git somente-leitura: inspecao de estado sem aprovacao individual
     // (mesmo padrao da documentacao oficial do OpenCode).
