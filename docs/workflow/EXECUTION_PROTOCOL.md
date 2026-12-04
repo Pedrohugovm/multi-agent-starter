@@ -22,11 +22,49 @@
 - Atualize `docs/workflow/CHECKPOINT.md` após marcos relevantes, antes de interrupções previsíveis e antes de transferir responsabilidade entre agentes. Em lotes, o checkpoint tem escritor único (orquestrador, ou integrator designado) e o arquivo vivo fica no worktree de integração; subagentes entregam relatório estruturado (ver `docs/workflow/GIT_WORKTREES.md`).
 - Registre decisões duráveis como ADRs e obstáculos materiais em seus documentos. Os documentos versionados são a fonte de verdade.
 
-## 4. Memória opcional
+## 4. Execução não bloqueante e fila de aprovações
+
+Decisão: ADR-002. O objetivo é nunca parar o lote por uma tarefa bloqueada quando houver trabalho independente executável.
+
+### Estados de tarefa
+
+`pending` → `running` → `completed` | `review` | `failed` | `blocked_approval` | `blocked_dependency` | `blocked_quota`; `review` → `completed` | `failed`; bloqueios retornam a `pending` quando a causa é resolvida.
+
+| Estado | Significado | Sair de |
+|---|---|---|
+| `pending` | Pronta para despacho quando dependências estiverem satisfeitas e houver vaga | orquestrador despacha |
+| `running` | Sessão em execução | relatório do subagente |
+| `review` | Aguardando QA/validação no worktree de integração | veredito de QA |
+| `completed` | Critérios atendidos e integrada (quando aplicável) | estado terminal |
+| `failed` | Executou e falhou; retrabalho ou recusa a registrar | decisão do orquestrador |
+| `blocked_approval` | Depende de autorização humana (operação da categoria "ask" da matriz) | autorização pontual |
+| `blocked_dependency` | Depende de tarefa/decisão anterior não concluída | dependência satisfeita |
+| `blocked_quota` | Recurso externo indisponível (modelo/região/franquia/ferramenta) | disponibilidade ou substituição autorizada |
+
+Registre os estados no checkpoint do lote (status por tarefa) e, para bloqueios de aprovação, na fila em `docs/workflow/OBSTACLES.md`.
+
+### Regras do orquestrador
+
+1. Despache somente tarefas `pending` com dependências satisfeitas; mantenha no máximo três subagentes simultâneos (política, sem garantia técnica).
+2. Não aguarde indefinidamente uma tarefa bloqueada com trabalho independente disponível: registre o estado e siga com as demais.
+3. Preserve o progresso de tarefas bloqueadas: exija relatório estruturado (arquivos alterados, comandos, próximo passo) e, quando seguro, commit parcial pelo kit com mensagem marcada "parcial:".
+4. Reaproveite vagas: encerre com segurança a sessão bloqueada (progresso commitado/registrado + estado no checkpoint) e despache outra tarefa; mantenha a sessão viva somente se a decisão humana for iminente.
+5. Não repita indefinidamente operação negada: após uma única retentativa com parâmetros corrigidos, marque `blocked_approval` e registre na fila.
+6. Não contorne restrições (`deny`) por via alternativa — nem instrua contorno; operação negada exige decisão humana, não manobra.
+7. Encerre o lote com relatório parcial quando não houver tarefas executáveis: liste concluídas, bloqueadas (com registro), o estado real do Git e a próxima ação.
+
+### Regras dos implementadores
+
+1. Antes de invocar qualquer operação, confronte-a com a matriz de permissões (`.opencode/README.md`): operações previsivelmente dependentes de aprovação humana **não devem ser invocadas** — disparam `ask` pendente que depende do humano.
+2. Nesses casos, marque `blocked_approval` no relatório, registre a operação exata pretendida, motivo, risco, escopo e progresso preservado, e devolva o controle ao orquestrador.
+3. Não use a ferramenta `question`; dúvidas e premissas vão no relatório final.
+4. Ao receber autorização pontual (via orquestrador), execute a operação; o runtime ainda pode pedir confirmação nativa — o humano responde `once`, nunca `always` (autorização pontual não amplia permissões duráveis).
+
+## 5. Memória opcional
 
 MegaMemory pode complementar a busca e a continuidade se estiver habilitado e conectado. Não é pré-requisito nem fonte de verdade. Se estiver ausente, continue usando os documentos do projeto; registre fatos e decisões relevantes neles primeiro. Não instale ou habilite servidores sem autorização e validação apropriadas.
 
-## 5. Encerrar ou retomar
+## 6. Encerrar ou retomar
 
 1. Confira cada critério como atendido, bloqueado ou pendente e faça uma revisão final do escopo.
 2. Atualize checkpoint, log e estado conforme necessário.

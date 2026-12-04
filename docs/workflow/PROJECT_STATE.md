@@ -14,9 +14,11 @@ Este arquivo descreve o estado inicial esperado ao adotar o template. Substitua 
 
 ## Infraestrutura de execução
 
-- [x] Kit PowerShell de lotes em `tools/batch/` (inicialização, status, commit validado, integração validada, recuperação, limpeza segura, replicação de overlay) com testes determinísticos (17/17).
+- [x] Kit PowerShell de lotes em `tools/batch/` (inicialização, status, commit validado, integração validada, recuperação, limpeza segura, replicação de overlay) com testes determinísticos (21/21), incluindo proteção de barreiras de segurança no commit e aviso no merge (ADR-002).
 - [x] Área de worktrees por projeto fora da árvore (`~/opencode-worktrees/<id>/`) com unicidade entre checkouts.
-- [ ] Verificações de runtime (self-move de subagentes, recarga de overlay, fronteira de permissões) pendentes do teste real de delegação.
+- [x] Permissões classificadas em matriz de quatro categorias (`.opencode/README.md`): leitura/descoberta/inspeção Git/kit liberados; barreiras de segurança não editáveis por implementadores (deny por perfil) e não commitáveis sem escape autorizado; push negado estruturalmente (ADR-002).
+- [x] Protocolo de execução não bloqueante com estados (`docs/workflow/EXECUTION_PROTOCOL.md` §4) e fila de aprovações em `docs/workflow/OBSTACLES.md`.
+- [ ] Verificações de runtime restantes (fronteira de escrita externa após self-move, modelo efetivo por worktree, sobreposição temporal exata, protocolo preventivo sob tarefa bloqueada) pendentes do próximo teste real.
 
 ## Clientes de desenvolvimento
 
@@ -27,9 +29,11 @@ Este arquivo descreve o estado inicial esperado ao adotar o template. Substitua 
 
 ## Estado de validação do adaptador OpenCode
 
-Os arquivos de configuração e perfis foram preparados para OpenCode V2.4.3. A validação inicial de runtime (2026-12-01) confirmou: orquestrador reconhecido e executado com GLM-5.3, oito subagentes personalizados descobertos, três delegações reais em bloco paralelo com execução assíncrona e consolidação de resultados. Resultados, limitações e correções estão registrados em `docs/workflow/EXECUTION_LOG.md`.
+Os arquivos de configuração e perfis foram preparados para OpenCode V2.4.3. A validação inicial de runtime (2026-12-01) confirmou: orquestrador reconhecido e executado com GLM-5.3, oito subagentes personalizados descobertos, três delegações reais em bloco paralelo com execução assíncrona e consolidação de resultados. O teste real do kit (2026-12-03, `batch-2026-12-03-drill`) confirmou adicionalmente: self-move em cinco sessões auxiliares, três implementadores em paralelo com worktree/branch próprios, integração via kit sem conflitos, QA aprovando, main preservada e nenhuma aprovação manual. Os arquivos sintéticos `drill/` ficam nas branches do lote e NÃO são integrados na main. Resultados, limitações e correções estão registrados em `docs/workflow/EXECUTION_LOG.md`; detalhes do ambiente de teste em `docs/workflow/EXECUTION_LOG.local.md` (ignorado pelo Git).
 
-Pendências de validação: disponibilidade regional do novo modelo do `explorer` (`opencode-go/glm-5.3-flash`), validação adversarial das permissões, limite máximo de concorrência e comportamento sem fallback automático (por design). O overlay `.opencode/opencode.jsonc` é local e ignorado pelo Git; não contém credenciais. O exemplo versionável do formato está em `.opencode/opencode.models.example.jsonc`.
+Mecanismos nativos de aprovação verificados em 2026-12-04 (documentação oficial, OpenAPI publicado e consulta local somente-leitura ao serviço 2.4.3): detecção/resposta de pedidos pendentes por cliente e API (`GET /api/permission/request`, `GET/POST /api/session/{id}/permission*`), interrupção e retomada por sessão (`POST /api/session/{id}/interrupt`, follow-up por `sessionID`), aprovações salvas inspecionáveis (`GET/DELETE /api/permission/saved`). Sem ferramenta de sessão para o orquestrador detectar/responder pedidos de subagentes: o protocolo preventivo (ADR-002) é o caminho primário e pedidos nativos são respondidos pelo humano com `once`.
+
+Pendências de validação: disponibilidade regional do novo modelo do `explorer` (`opencode-go/glm-5.3-flash`), validação adversarial das permissões (fronteira de escrita externa após self-move, `grep`/`glob` externos), limite máximo de concorrência, modelo efetivo por worktree, sobreposição temporal exata e comportamento sem fallback automático (por design). O overlay `.opencode/opencode.jsonc` é local e ignorado pelo Git; não contém credenciais. O exemplo versionável do formato está em `.opencode/opencode.models.example.jsonc`.
 
 ## Integrações opcionais
 

@@ -22,4 +22,4 @@ Os critérios de backend atribuídos e casos relevantes de erro/segurança foram
 Registre problemas materiais de ambiente, dados, integração ou contrato que alterem o plano ou exijam ação externa.
 
 ## Comunicação com o orquestrador
-Coordene alterações de interface antes de implementá-las, relate premissas de contrato e informe arquivos alterados e validações.
+Coordene alterações de interface antes de implementá-las, relate premissas de contrato e informe arquivos alterados e validações. Identifique **antes de invocar** operações previsivelmente dependentes de autorização; registre a necessidade, preserve o progresso e devolva o controle em vez de disparar aprovações pendentes (`docs/workflow/EXECUTION_PROTOCOL.md` §4).

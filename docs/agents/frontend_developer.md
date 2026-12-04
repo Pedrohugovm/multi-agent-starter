@@ -22,4 +22,4 @@ Os critérios de interface atribuídos cobrem estados relevantes de carregamento
 Registre lacunas materiais de design, contrato, ambiente ou acesso que impeçam uma implementação coerente ou alterem o plano.
 
 ## Comunicação com o orquestrador
-Coordene premissas de contrato desde cedo e informe caminhos alterados, resultados visíveis, validações e lacunas restantes.
+Coordene premissas de contrato desde cedo e informe caminhos alterados, resultados visíveis, validações e lacunas restantes. Identifique **antes de invocar** operações previsivelmente dependentes de autorização; registre a necessidade, preserve o progresso e devolva o controle em vez de disparar aprovações pendentes (`docs/workflow/EXECUTION_PROTOCOL.md` §4).

@@ -10,7 +10,7 @@ Leia somente o que se aplica à tarefa atual. `AGENTS.md` é o ponto de entrada 
 | Retomar trabalho interrompido | `AGENTS.md`, `docs/workflow/CHECKPOINT.md` e depois somente os arquivos indicados nele |
 | Tomar decisão de arquitetura | Arquivos relevantes de produto/especificação e `docs/architecture/decisions/ADR-TEMPLATE.md` |
 | Revisar alterações | Requisitos, diffs, evidências de validação e persona aplicável em `docs/agents/` |
-| Configurar cliente de desenvolvimento | Diretório do adaptador e documentação oficial do cliente; as regras compartilhadas continuam em `AGENTS.md` |
+| Configurar cliente de desenvolvimento | Diretório do adaptador e documentação oficial do cliente; as regras compartilhadas continuam em `AGENTS.md`. No OpenCode, a matriz de permissões está em `.opencode/README.md` |
 
 Não carregue todos os documentos ou personas em tarefas rotineiras. O orquestrador seleciona a orientação de papel conforme a complexidade e os limites da tarefa.
 

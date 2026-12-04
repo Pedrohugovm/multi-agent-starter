@@ -73,7 +73,7 @@ Regras gerais: sem sobreposição de arquivos entre tarefas paralelas; tarefas d
 
    Valida destino `int/<BatchId>` (nunca `main`), worktree registrado, branch atual e worktree da tarefa sem alterações não commitadas (recusa com lista de arquivos pendentes; `-IgnoreDirtyTaskWorktree` é escape explícito). Idempotente: relata "já integrada" quando a branch já é ancestral. Em conflito, **falha sem descartar estado**: reporta o código de saída e os caminhos conflitantes e instrui resolução manual ou `git merge --abort` (com aprovação) — ver "Conflitos".
 8. **Validar** (QA, no worktree de integração): confere o resultado combinado contra os critérios de aceite, incluindo alterações fora do escopo atribuído; relata achados ao orquestrador. Alterações não intencionais voltam ao dono da tarefa.
-9. **Checkpoint** (orquestrador; integrator se designado): mantém a seção do lote no checkpoint **dentro do worktree de integração** com: identificador; commit base; branch de integração; tarefas e dependências; worktrees; branches e commits; status por tarefa; validações; bloqueios; próxima ação. Commite as atualizações do checkpoint na `int/<BatchId>` com `Save-TaskCommit.ps1 -Task int -Files docs/workflow/CHECKPOINT.md` antes de novos merges — o `Merge-TaskBranch` recusa integração com worktree de integração sujo.
+9. **Checkpoint** (orquestrador; integrator se designado): mantém a seção do lote no checkpoint **dentro do worktree de integração** com: identificador; commit base; branch de integração; tarefas e dependências; worktrees; branches e commits; status por tarefa (use o vocabulário de estados de `docs/workflow/EXECUTION_PROTOCOL.md` §4 — `pending`/`running`/`review`/`completed`/`failed`/`blocked_approval`/`blocked_dependency`/`blocked_quota`); validações; bloqueios; próxima ação. Commite as atualizações do checkpoint na `int/<BatchId>` com `Save-TaskCommit.ps1 -Task int -Files docs/workflow/CHECKPOINT.md` antes de novos merges — o `Merge-TaskBranch` recusa integração com worktree de integração sujo.
 10. **Encerrar**: relatório ao humano com commits, branches e verificação de escopo; decisão humana sobre o destino do lote (merge autorizado na `main`, continuação ou descarte); limpeza conforme "Limpeza segura". O branch de integração e seu worktree só são removidos após decisão humana sobre o destino final do lote.
 
 ## Overlay de modelos (replicação por worktree)
@@ -92,9 +92,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Sync-ModelsOverl
 
 ## Permissões e autorização do lote
 
-Uma autorização inicial de lote habilita, sem pedido adicional: criação de branches/worktrees do lote via `Initialize-Batch`; implementação no escopo autorizado; testes; commits locais via `Save-TaskCommit`; integração via `Merge-TaskBranch`; atualização do checkpoint; replicação de overlay; inspeção Git somente-leitura (`git status/diff/log/show/branch --list/worktree list/merge-base`).
+Uma autorização inicial de lote habilita, sem pedido adicional: criação de branches/worktrees do lote via `Initialize-Batch`; implementação no escopo autorizado; testes; commits locais via `Save-TaskCommit`; integração via `Merge-TaskBranch`; atualização do checkpoint; replicação de overlay; inspeção Git somente-leitura (`git status/diff/log/show/branch --list/worktree list/merge-base/rev-parse/ls-files/check-ignore`). A classificação completa das operações (automáticas, de lote, dependentes de aprovação e proibidas) está na matriz em `.opencode/README.md` (ADR-002).
 
 Exigem autorização humana específica (permanecem em `ask` ou negados): push e publicação (negados estruturalmente — publica-se fora de sessões de agente); merge na `main`; operações destrutivas (`reset --hard`, `clean`, `restore`, `checkout --`, exclusão forçada manual de branches com `git branch -D` fora do kit); descarte de qualquer alteração; exclusão de worktree com trabalho não preservado; alterações em credenciais e configurações globais. A exclusão de branch pelo `Remove-BatchWorktrees.ps1` só ocorre após comprovação explícita de preservação na branch de integração (`merge-base --is-ancestor`) e atestado `-ConfirmValidated`.
+
+**Barreiras de segurança (ADR-002)**: os arquivos que sustentam as próprias restrições — `opencode.jsonc`, `.gitignore`, `.opencode/agents/`, `.opencode/commands/`, overlays locais, `.codex/config.toml`, `.codex/agents/` e `tools/batch/` — não são editáveis por implementadores/integrator (deny por perfil, técnico no runtime) e o `Save-TaskCommit` recusa commits desses caminhos sem o escape `-AllowBarrierChanges` (reservado a mudança de infraestrutura autorizada pelo orquestrador/humano, com decisão registrada — ADR quando durável). O `Merge-TaskBranch` avisa quando um merge toca barreiras; em lote comum isso é vazamento de escopo e achado de QA.
 
 Não há allowlist genérica de `git add/commit/merge`: essas operações passam exclusivamente pelos scripts, que validam contexto (identidade do repositório via `git-common-dir`, diretório real, worktree registrado, branch atual, BatchId, origem/destino, escopo, arquivos incluídos). A ÁRVORE PRINCIPAL nunca é alvo de edição durante lotes; alterações não commitadas do usuário são preservadas por não-toque.
 
@@ -103,12 +105,15 @@ Não há allowlist genérica de `git add/commit/merge`: essas operações passam
 | Controle | Natureza | Observação |
 |---|---|---|
 | Permissões do OpenCode (`permissions`, `policies`, `external_directory`, `subagent` por perfil, `subagent_depth=1`) | Técnico | Imposto pelo runtime |
+| Negação de edição de barreiras por perfil (`opencode.jsonc`, `.gitignore`, `.opencode/agents|commands`, overlays, `.codex/config.toml`, `.codex/agents/`, `tools/batch/`) para implementadores/integrator (ADR-002) | Técnico | Vale para a ferramenta `edit` do runtime; não impede escrita por shell aprovada nem ferramentas externas ao runtime |
+| Recusa de commit de barreiras pelo kit (`-AllowBarrierChanges` como escape autorizado) + aviso de barreira no merge | Técnico (do processo) | Contornável fora do kit; merge na main continua humano |
 | `max_concurrent_threads_per_session = 3` (Codex) | Técnico | Limite real de threads |
 | Sandbox Codex (`read-only`/`workspace-write` + `writable_roots`/`rules`) | Técnico | Fronteira da sessão inteira |
 | Negativa estrutural de push (deny + policy) | Técnico | Publicação só fora de sessões |
 | Validações dos scripts (`tools/batch`) | Técnico (do processo) | Validam antes de agir; contornáveis fora deles |
 | Max. 3 subagentes no OpenCode | Comportamental | Política; sem garantia do runtime |
 | Propriedade de arquivos / "só o worktree atribuído" | Comportamental | Sem barreira por arquivo no runtime |
+| Protocolo não bloqueante (estados, fila de aprovações, não-repetição de negativas) | Comportamental | Registrado em checkpoint/OBSTACLES; o runtime não impõe |
 | Não usar `worktree_create`/`session_move` indevidamente | Comportamental | Sem ação de permissão documentada para esses utilitários |
 | Isolamento entre worktrees no modo sem self-move | Comportamental | Declarar explicitamente; preferir sequencial |
 | Worktrees como sandbox de SO | Não são | Processos mantêm autoridade do usuário |
@@ -153,14 +158,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Remove-BatchWork
 
 ## Limitações e verificações pendentes de runtime
 
-Estes pontos **não foram verificados em execução real** nesta etapa (testes determinísticos cobrem apenas o comportamento dos scripts):
+Verificado em execução real (drill `batch-2026-12-03-drill`, OpenCode 2.4.3, 2026-12-03): self-move de subagente funcionou nas cinco sessões auxiliares; três implementadores trabalharam em paralelo, cada um em worktree/branch próprio; três commits integrados via kit; QA aprovou; main preservada; nenhuma aprovação manual necessária. Ainda sem comprovação mecânica: modelo efetivo por worktree (autodeclarado, não verificado), fronteira de escrita externa após self-move, sobreposição temporal exata dos paralelos.
 
-1. Self-move: disponibilidade de `opencode_session_move` no catálogo de cada perfil subagente; se indisponível, operar sequencial ou declarar paralelo comportamental.
-2. Fronteira de permissões após o self-move: se o novo Location passa a definir "interno" para `read`/`edit` e "externo" (`external_directory`) para o resto.
-3. Recarga do overlay após movimentação de sessão (procedimento de checagem no próximo teste real: mover sessão → confirmar modelo efetivo → só então aceitar a tarefa como isolada).
-4. `grep`/`glob` fora do Location: a documentação do OpenCode lista o check `external_directory` para `read`/`edit`/`write`/`patch`, não para `grep`/`glob` — verificar comportamento adversarial.
-5. Utilitários `worktree_create`/`worktree_list`/`session_move` sem ação de permissão documentada: instrução é o único controle; QA revisa diffs por vazamento de escopo.
-6. Limite de concorrência 3 no OpenCode: política; validar com quarto despacho se desejado.
+Pendências para o próximo teste real (procedimento preventivo do ADR-002 incluído):
+
+1. Fronteira de permissões após o self-move: se o novo Location passa a definir "interno" para `read`/`edit` e "externo" (`external_directory`) para o resto — testar edição de arquivo sintético na árvore principal a partir do worktree e registrar o resultado.
+2. Recarga do overlay após movimentação de sessão (mover sessão → confirmar modelo efetivo, idealmente via `GET /api/session/{id}` → só então aceitar a tarefa como isolada).
+3. `grep`/`glob` fora do Location: a documentação do OpenCode lista o check `external_directory` para `read`/`edit`/`write`/`patch`, não para `grep`/`glob` — verificar comportamento adversarial.
+4. Utilitários `worktree_create`/`worktree_list`/`session_move` sem ação de permissão documentada: instrução é o único controle; QA revisa diffs por vazamento de escopo.
+5. Limite de concorrência 3 no OpenCode: política; validar com quarto despacho se desejado.
+6. Protocolo não bloqueante e fila de aprovações (ADR-002): tarefa dependente de aprovação deve registrar sem disparar pedido nativo; progresso preservado; retomada após autorização; recusa técnica ao implementador tentar editar barreira; kit recusando commit de barreira.
 7. Codex: detecção de project root em worktree (`.git` arquivo), confiança por worktree, `max_depth` em backends recentes — ver `.codex/README.md`.
 
 ## Codex

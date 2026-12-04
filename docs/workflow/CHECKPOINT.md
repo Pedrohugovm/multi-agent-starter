@@ -4,40 +4,43 @@ Atualize este documento nos marcos relevantes, antes de interrupções previsív
 
 ## Identificação
 
-- Lote/tarefa: infra-git-worktrees — infraestrutura Git, branches e worktrees para execução multiagente paralela.
-- Especificações aprovadas: autorização do usuário de 2026-12-03 (implementação local completa: inicialização do Git, documentação, configurações, scripts PowerShell e testes determinísticos); arquitetura aprovada com os ajustes da revisão (área externa `~/opencode-worktrees/<id>/`, replicação de overlay por worktree em vez de configuração global, kit pequeno, allowlists contextuais via scripts).
-- Estado: concluído (implementação e testes determinísticos executados; avanço posterior depende de aprovação humana).
-- Atualizado em: 2026-12-03 (fuso -03:00).
+- Etapa: permissões seguras, execução não bloqueante e fila de aprovações (pós-drill).
+- Especificações aprovadas: autorização do usuário de 2026-12-04 (revisão/classificação de permissões, protocolo de bloqueios, investigação de aprovações nativas, fila em OBSTACLES/CHECKPOINT, testes determinísticos, preparação de teste real; alterações em branch própria com integração na main dependendo de aprovação humana).
+- Estado: concluída na branch `feat/2026-12-04-permissoes-bloqueios`; aguardando revisão/merge humano na main.
+- Atualizado em: 2026-12-04 (fuso -03:00).
 - Responsável atual: orquestrador (OpenCode 2.4.3, GLM-5.3).
 
 ## Branches e worktrees
 
-- Branch-base: main (repositório local inicializado nesta etapa; sem remoto).
-- Branches locais: apenas main (a implementação foi direta na main, dentro da autorização; nenhum lote de trabalho foi aberto com o kit).
-- Worktrees e respectivas tarefas: nenhum (a área `~/opencode-worktrees/multi-agent-start-e6aca6` ainda não contém worktrees).
+- Branch-base: main (900de9e, intocada; sem remoto).
+- Branch desta etapa: `feat/2026-12-04-permissoes-bloqueios` (trabalho solo sequencial do orquestrador; sem lote/kit — commits diretos aprovados nativamente).
+- Lote anterior preservado (não remover sem autorização específica): `batch-2026-12-03-drill` — branches `int/` e `task/...` e 4 worktrees em `~/opencode-worktrees/multi-agent-start-e6aca6/` (ver `tools/batch/Get-BatchStatus.ps1`).
+- Área de worktrees: `~/opencode-worktrees/multi-agent-start-e6aca6` (overlay local com `worktree.directory`).
 
 ## Progresso
 
-- Última etapa concluída: implementação completa da infraestrutura de lotes — commit inicial limpo (baseline neutro, 56 arquivos); ADR-001 e runbook `docs/workflow/GIT_WORKTREES.md`; atualização de `AGENTS.md`, protocolo, prompt de lote, mapa de leitura e personas canônicas; permissões e policies no `opencode.jsonc` (git somente-leitura, kit validado, push negado); perfis e comandos OpenCode atualizados; adaptador Codex com modos C1/C2; kit `tools/batch` (BatchKit.lib + 7 scripts + harness de testes); overlay local com `worktree.directory`.
-- Tarefas concluídas: auditoria pré-commit; preservação local dos registros de ambiente; inicialização do Git; documentação; configuração dos dois adaptadores; kit PowerShell; testes determinísticos (17/17).
-- Tarefas pendentes (próxima etapa, exigem autorização): teste real de delegação no OpenCode com self-move para worktrees (procedimento na entrega desta etapa); validações adversariais de runtime; teste de fumaça do `explorer`; validação do limite de concorrência; merge da infraestrutura em projetos reais futuros.
-- Dependências e ordem: aprovação humana → teste real de delegação (self-move → fronteira → recarga de overlay) → ajustes finos conforme resultado.
-- Arquivos modificados e responsável: alterações pelo orquestrador, consolidadas nos commits de main (ver `git log`); listas completas na entrega de 2026-12-03.
+- Resultado do teste real de 2026-12-03 (drill, OpenCode 2.4.3): self-move confirmado nas cinco sessões auxiliares; três implementadores em paralelo com worktree/branch próprios; três commits integrados via kit sem conflitos; QA aprovou; checkpoint commitado; nenhuma aprovação manual necessária; main preservada em 900de9e. Detalhes específicos do ambiente em `docs/workflow/EXECUTION_LOG.local.md` (ignorado pelo Git).
+- Ainda sem comprovação mecânica (próximo teste real): modelo efetivo por worktree (autodeclarado); fronteira de escrita externa após self-move; sobreposição temporal exata dos paralelos.
+- Etapa 2026-12-04 concluída na branch: matriz de permissões em 4 categorias (`.opencode/README.md`) com redução de aprovações desnecessárias (`git rev-parse/ls-files/check-ignore`, harness determinístico, `skill`, `question` do orquestrador); negação de edição de barreiras por perfil para implementadores/integrator (`opencode.jsonc`, `.gitignore`, `.opencode/agents|commands`, overlays locais, `.codex/config.toml`, `.codex/agents/`, `tools/batch/`); recusa de commit de barreiras no kit (`Save-TaskCommit` com escape `-AllowBarrierChanges`) e aviso de barreira no `Merge-TaskBranch`; protocolo de execução não bloqueante com 8 estados (`docs/workflow/EXECUTION_PROTOCOL.md` §4); fila de aprovações em `docs/workflow/OBSTACLES.md` (APPR-AAAA-MM-DD-nn); ADR-002; personas canônicas e perfis OpenCode atualizados.
+- Aprovações nativas (seção 3 do pedido): mecanismos verificados por documentação/OpenAPI v2.4.3 + consulta local somente-leitura (`GET /api/permission/request`, `GET /api/session/active`, `GET /api/permission/saved` responderam corretamente; nenhuma aprovação salva com `always`); sem ferramenta de sessão para detectar/responder pedidos de outra sessão — protocolo preventivo adotado como caminho primário (detalhes e limites em `.opencode/README.md` e ADR-002).
 
 ## Validações
 
-- Verificações executadas e resultados: varredura de segredos/credenciais e de caminhos pessoais sem achados; `git check-ignore` confirmando overlay de modelos e configs locais do Codex fora do versionamento; parser do PowerShell sem erros em todos os scripts do kit; JSONC da configuração raiz, overlay local e exemplo validados (deny de push por regra e policy; overlay com 9 personas); harness determinístico `tools/batch/tests/Invoke-BatchKitTests.ps1` com 17/17 casos aprovados (criação de lote, idempotência, colisões, identificadores inválidos, base comum, replicação/refusa de overlay, proteção da árvore principal, preservação de alterações não commitadas, commits exatos com escopo, integração com checkpoint `-Task int`, conflito intencional com estado preservado, recuperação de orfão sem prune automático, limpeza segura com recusas, operações fora do lote, áreas/caminhos inválidos, sintaxe e configurações reais).
-- Verificações pendentes de runtime (não executadas nesta etapa por restrição; ver "Limitações e verificações pendentes de runtime" em `docs/workflow/GIT_WORKTREES.md`): self-move de subagentes; fronteira de permissões após movimentação; recarga do overlay após movimentação de sessão; `grep`/`glob` externos; utilitários de worktree/sessão sem ação de permissão; limite de concorrência; detecção de worktree pelo Codex.
+- Harness determinístico `tools/batch/tests/Invoke-BatchKitTests.ps1`: 21/21 casos aprovados (2026-12-04), incluindo os novos T17–T20 (recusa de commit de barreira sem escape; escape commita com aviso; reconhecimento de caminhos de barreira; aviso de barreira no merge; presença/ordem dos denies por perfil; allowlists novas da raiz; sintaxe de todos os scripts; JSONC válido).
+- Sintaxe de todos os scripts do kit validada pelo parser do PowerShell (T15).
+- Consulta local somente-leitura ao serviço OpenCode v2.4.3 confirmou `opencode --version` = 2.4.3 e os três endpoints de permissão.
+- Fluxo `ask` nativo exercido de fato nesta etapa: `git switch -c` e `opencode api` (não-allowlistados) pediram e receberam aprovação pontual via TUI — evidência empírica da fronteira ask/allow.
+- Pendentes para o próximo teste real: verificação do protocolo preventivo em execução (tarefa dependente de aprovação sem disparar pedido nativo), preservação de progresso e retomada após autorização, recusa técnica a implementador editando barreira, fronteira de escrita externa após self-move, modelo efetivo por worktree, sobreposição temporal.
 
 ## Obstáculos e decisões
 
-- Obstáculos ativos: disponibilidade regional do modelo do `explorer` (detalhes em `docs/workflow/OBSTACLES.md`). O obstáculo "repositório Git não inicializado" foi resolvido nesta etapa (inicialização autorizada).
-- Decisões tomadas e referências a ADRs: ADR-001 (`docs/architecture/decisions/ADR-001-worktrees-paralelos.md`) — worktrees temporários por lote, área externa por fórmula de identificador, kit validado em vez de allowlists genéricas, checkpoint com escritor único, replicação de overlay por worktree, push negado estruturalmente, OpenCode primário/Codex C1-C2 documentados. Sem orientação explícita: identidade Git global existente usada nos commits; registros de ambiente preservados em `docs/workflow/*.local.md` (fora do Git); implementação commitada diretamente na main (autorização cobria a etapa completa e a infraestrutura de lote ainda não existia); limpeza de branch do kit usa `git branch -D` somente após `merge-base --is-ancestor` comprovado contra a `int` correta.
-- Premissas relevantes: identificador de projeto por fórmula de caminho (mudança de pasta do checkout muda a área de worktrees — recuperável via Recover-Batch); área de worktrees sob o diretório pessoal (`~/opencode-worktrees/`).
+- Obstáculos ativos: disponibilidade regional do modelo do `explorer` (ver `docs/workflow/OBSTACLES.md`; teste de fumaça pendente). Fila de aprovações: vazia (nenhuma operação pendente de autorização).
+- Decisões: ADR-001 (worktrees por lote) e ADR-002 (matriz de permissões, barreiras protegidas, execução não bloqueante, fila de aprovações, protocolo preventivo para pedidos nativos).
+- Sem orientação explícita (registradas na entrega): nome da branch `feat/2026-12-04-permissoes-bloqueios` (fora das convenções de lote do kit); matriz versionada em `.opencode/README.md` em vez de documento novo; lista de barreiras inclui `.gitignore` e `.codex/agents/`; escape `-AllowBarrierChanges` tecnicamente invocável por qualquer chamador do script (documentado como uso autorizado, não barreira criptográfica); aviso (não recusa) no merge de barreiras; `question` mantido em ask para subagentes (instrução em vez de deny); sem allowlists genéricas de teste/compilação — projetos concretos adicionam as suas no setup.
 
 ## Retomada
 
-- Próxima ação concreta: aguardar aprovação humana e o teste real de delegação no OpenCode (procedimento recomendado registrado na entrega de 2026-12-03); nenhuma implementação adicional sem autorização.
-- Arquivos/documentos a consultar: `AGENTS.md`, `docs/workflow/GIT_WORKTREES.md`, este checkpoint, `docs/workflow/OBSTACLES.md`.
-- Informações necessárias: aprovação para o teste real e suas condições (quais personas, quantos worktrees, arquivos de exemplo).
-- Ações que ainda exigem autorização humana: teste real de delegação; push ou publicação; merge na main de trabalhos futuros; avanço para próximas etapas do roadmap (plugin de endurecimento, orquestração multiprocesso Codex, Hermes/Nous Portal, fallback automático).
+- Próxima ação concreta: revisão humana da branch `feat/2026-12-04-permissoes-bloqueios` e decisão sobre o merge na main; após o merge, executar o teste real recomendado (drill 2 — procedimento na entrega de 2026-12-04) para validar o protocolo preventivo, a proteção de barreiras em runtime e as verificações pendentes.
+- Arquivos/documentos a consultar: `AGENTS.md`, `docs/workflow/GIT_WORKTREES.md`, este checkpoint, `docs/workflow/OBSTACLES.md`, `.opencode/README.md` (matriz), ADR-002.
+- Informações necessárias: aprovação do merge na main e autorização para o drill 2 (condições: três tarefas sintéticas, incluindo uma dependente de aprovação; arquivos `drill2/`).
+- Ações que ainda exigem autorização humana: merge na main; teste real drill 2; push ou publicação; limpeza do lote `batch-2026-12-03-drill`; avanço para próximas etapas do roadmap (plugin de endurecimento, orquestração multiprocesso Codex, Hermes/Nous Portal, fallback automático).

@@ -22,4 +22,4 @@ Os critérios atribuídos foram atendidos ou explicitamente bloqueados; as verif
 Registre problemas que alterem o plano, exijam alternativa ou dependam de acesso/ação externa.
 
 ## Comunicação com o orquestrador
-Relate progresso em marcos, sinalize conflitos cedo e devolva caminhos alterados, evidências de validação, premissas e próxima ação.
+Relate progresso em marcos, sinalize conflitos cedo e devolva caminhos alterados, evidências de validação, premissas e próxima ação. Identifique **antes de invocar** operações previsivelmente dependentes de autorização; registre a necessidade, preserve o progresso (relatório e commit parcial seguro) e devolva o controle em vez de disparar aprovações pendentes — ver `docs/workflow/EXECUTION_PROTOCOL.md` §4.

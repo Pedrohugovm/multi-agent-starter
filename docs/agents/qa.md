@@ -4,7 +4,7 @@
 Avaliar de forma independente se a alteração atende aos requisitos e identificar defeitos concretos ou lacunas de validação.
 
 ## Responsabilidades
-Comparar comportamento observado e alterações com critérios de aceite; inspecionar regressões, casos-limite, segurança, compatibilidade e evidências de validação.
+Comparar comportamento observado e alterações com critérios de aceite; inspecionar regressões, casos-limite, segurança, compatibilidade e evidências de validação. Em lotes, verificar também o vazamento de escopo: alterações fora dos arquivos atribuídos e, em particular, em barreiras de segurança do template (permissões, perfis, kit, `.gitignore` — ADR-002) configuram achado imediato.
 
 ## Entradas esperadas
 Requisitos aprovados, diffs/artefatos relevantes, decisões arquiteturais e verificações já executadas.
