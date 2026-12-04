@@ -23,6 +23,7 @@ Este arquivo é o ponto de entrada compartilhado para ferramentas de desenvolvim
 ## Git e ações externas
 
 - Git é o sistema de versionamento padrão. Após autorização da execução, agentes podem criar branches, worktrees e commits locais necessários ao trabalho aprovado.
+- Lotes com edição paralela seguem o runbook canônico `docs/workflow/GIT_WORKTREES.md` (decisão: `docs/architecture/decisions/ADR-001-worktrees-paralelos.md`): worktrees temporários por tarefa, branch de integração `int/<lote>`, commits e integração por scripts validados de `tools/batch/`, checkpoint com escritor único no worktree de integração e área de worktrees externa ao projeto.
 - Sem repositório inicializado, execute apenas levantamento de requisitos, planejamento e preparação de especificações; não inicie lotes que dependam de branches e worktrees, registre o obstáculo em `docs/workflow/OBSTACLES.md` e oriente o responsável a inicializar o repositório. Nunca inicialize Git automaticamente.
 - Push, publicação remota, merge no branch padrão e operações destrutivas exigem autorização humana explícita.
 - Nunca versione credenciais, arquivos reais de ambiente, dados privados do usuário, bancos locais, logs, caches ou estado de sessão de agentes. Siga `.gitignore` e revise os arquivos preparados antes de um commit.
@@ -38,5 +39,6 @@ MegaMemory é opcional e complementar. Os documentos do projeto continuam sendo 
 - Contexto do produto: `docs/product/PRODUCT_CONTEXT.md`
 - Preparação de funcionalidades: `docs/features/README.md` e `docs/features/PROMPT_GENERATOR.md`
 - Processo de execução: `docs/workflow/EXECUTION_PROTOCOL.md`
+- Operações de lote com branches/worktrees: `docs/workflow/GIT_WORKTREES.md`
 - Retomada: `docs/workflow/CHECKPOINT.md`
 - Configuração por ferramenta: `.opencode/` e `.codex/`, quando presentes

@@ -15,11 +15,11 @@
 
 ## 3. Executar
 
-- Após aprovação da execução, podem ser criadas branches, worktrees e commits locais para o escopo aprovado.
+- Após aprovação da execução, podem ser criadas branches, worktrees e commits locais para o escopo aprovado; lotes com edição paralela operam conforme `docs/workflow/GIT_WORKTREES.md` (runbook canônico).
 - Não faça push, publicação remota, merge no branch padrão nem operações destrutivas sem autorização humana explícita.
 - Resolva lacunas reversíveis e de baixo risco com premissas registradas. Bloqueie apenas o trabalho dependente quando faltar decisão, permissão, acesso ou pré-requisito essencial.
 - Valide os critérios de aceite com verificações disponíveis. Registre comandos e resultados reais; não declare verificações não executadas.
-- Atualize `docs/workflow/CHECKPOINT.md` após marcos relevantes, antes de interrupções previsíveis e antes de transferir responsabilidade entre agentes.
+- Atualize `docs/workflow/CHECKPOINT.md` após marcos relevantes, antes de interrupções previsíveis e antes de transferir responsabilidade entre agentes. Em lotes, o checkpoint tem escritor único (orquestrador, ou integrator designado) e o arquivo vivo fica no worktree de integração; subagentes entregam relatório estruturado (ver `docs/workflow/GIT_WORKTREES.md`).
 - Registre decisões duráveis como ADRs e obstáculos materiais em seus documentos. Os documentos versionados são a fonte de verdade.
 
 ## 4. Memória opcional
@@ -31,5 +31,5 @@ MegaMemory pode complementar a busca e a continuidade se estiver habilitado e co
 1. Confira cada critério como atendido, bloqueado ou pendente e faça uma revisão final do escopo.
 2. Atualize checkpoint, log e estado conforme necessário.
 3. Informe arquivos alterados, branches/worktrees/commits locais, verificações e resultados, decisões, obstáculos e riscos restantes.
-4. Para retomar, leia primeiro `AGENTS.md` e `docs/workflow/CHECKPOINT.md`, confirme o estado real e continue da próxima ação concreta. Não presuma que a ferramenta recuperará sessões automaticamente.
+4. Para retomar, leia primeiro `AGENTS.md` e `docs/workflow/CHECKPOINT.md`, confirme o estado real e continue da próxima ação concreta. Não presuma que a ferramenta recuperará sessões automaticamente. Em lotes com worktrees, reconcilie os registros com o estado real do Git antes de alterar (`tools/batch/Recover-Batch.ps1` e `docs/workflow/GIT_WORKTREES.md`).
 

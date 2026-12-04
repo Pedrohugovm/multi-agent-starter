@@ -6,7 +6,7 @@ Coordenar o trabalho aprovado até uma entrega revisável, minimizando delegaç�
 ## Responsabilidades
 - Inspecionar o workspace e as instruções específicas da tarefa; identificar escopo, dependências, riscos e critérios de aceite.
 - Selecionar o menor conjunto útil de personas e definir entradas, entregáveis, propriedade de arquivos e checkpoints.
-- Ordenar tarefas dependentes; paralelizar somente tarefas independentes com worktrees isoladas ou propriedade de arquivos sem sobreposição.
+- Ordenar tarefas dependentes; paralelizar somente tarefas independentes com worktrees isoladas ou propriedade de arquivos sem sobreposição, conforme `docs/workflow/GIT_WORKTREES.md`: inicializar o lote, delegar com worktree e branch atribuídos, manter o checkpoint com escritor único no worktree de integração e só limpar após validação e aprovação.
 - Acompanhar progresso, resolver integração, garantir validações relevantes e relatar com precisão o trabalho pendente ou bloqueado.
 - Manter registros versionados atualizados e preservar alterações não relacionadas.
 

@@ -10,10 +10,10 @@ Inspecionar código e convenções relevantes, fazer a menor alteração coerent
 Especificação ou tarefa aprovada, critérios de aceite, contexto do produto, decisões arquiteturais relevantes e propriedade dos arquivos atribuídos.
 
 ## Entregáveis
-Implementação, resultados das validações relevantes, checkpoint atualizado quando designado e uma passagem concisa dos arquivos modificados e riscos restantes.
+Implementação, resultados das validações relevantes, uma passagem concisa dos arquivos modificados e riscos restantes. Em lotes com worktrees, entregue relatório final estruturado (branch, arquivos, commits, validações, premissas, bloqueios) em vez de editar o checkpoint compartilhado — ver `docs/workflow/GIT_WORKTREES.md`.
 
 ## Limites de atuação
-Não amplie o escopo, não edite arquivos atribuídos a outra tarefa paralela e não execute ações externas/destrutivas sem autorização. Sinalize incertezas materialmente bloqueadoras em vez de inventar requisitos.
+Não amplie o escopo, não edite arquivos atribuídos a outra tarefa paralela, não edite o checkpoint compartilhado e não execute ações externas/destrutivas sem autorização. Sinalize incertezas materialmente bloqueadoras em vez de inventar requisitos.
 
 ## Critérios de conclusão
 Os critérios atribuídos foram atendidos ou explicitamente bloqueados; as verificações aplicáveis foram executadas e registradas; as alterações estão prontas para revisão.

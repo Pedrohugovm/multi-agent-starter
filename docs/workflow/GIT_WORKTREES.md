@@ -1,0 +1,168 @@
+# Lotes com branches e worktrees (runbook canônico)
+
+Este é o runbook canônico das operações Git de lote do template. Perfis, comandos e adaptadores apontam para aqui; não duplique estas regras em outros arquivos. Decisão arquitetural: `docs/architecture/decisions/ADR-001-worktrees-paralelos.md`.
+
+Os scripts referenciados estão em `tools/batch/` e são **mecanismos de apoio e validação** — não são sandbox: o runtime e o sistema operacional permanecem capazes de contorná-los. Fronteiras reais de execução são as permissões do runtime (OpenCode/Codex) e o sandbox do processo; veja "Técnico x comportamental".
+
+## Papéis
+
+- **Orquestrador**: único escritor do checkpoint global do lote; planeja tarefas, propriedade de arquivos e dependências; convoca subagentes (max. 3 simultâneos, política); nunca convoca a si mesmo para operações destrutivas.
+- **Subagentes implementadores** (`developer`, `backend_developer`, `frontend_developer`): trabalham somente no worktree e nos arquivos atribuídos; entregam relatório estruturado; não editam o checkpoint compartilhado.
+- **Integrator**: integra somente via script validado, a partir do worktree de integração; pode atualizar o checkpoint quando explicitamente designado (sem concorrência com o orquestrador).
+- **QA**: valida o resultado integrado no worktree de integração; não corrige código de produto.
+
+## Convenções de identificação e nomenclatura
+
+| Elemento | Regra | Exemplo |
+|---|---|---|
+| Lote (BatchId) | `batch-AAAA-MM-DD-<slug>`, data válida, só minúsculas, dígitos e hífen, sem hífen nas pontas, max. 60 caracteres | `batch-2026-12-05-auth` |
+| Tarefa (slug) | `^[a-z0-9]+(-[a-z0-9]+)*$`, max. 30 caracteres, nunca `int` | `login` |
+| Branch de integração | `int/<BatchId>` | `int/batch-2026-12-05-auth` |
+| Branch de tarefa | `task/<BatchId>/<slug>` | `task/batch-2026-12-05-auth/login` |
+| Worktree de integração | `<área>/<BatchId>-int` | …`/batch-2026-12-05-auth-int` |
+| Worktree de tarefa | `<área>/<BatchId>-<slug>` | …`/batch-2026-12-05-auth-login` |
+
+**Área de worktrees** (fora da árvore do projeto, por checkout):
+
+```
+$HOME/opencode-worktrees/<identificador-do-projeto>/
+```
+
+- `identificador-do-projeto` = `<slug-do-nome-da-pasta>-<6 hex do SHA-256 do caminho absoluto do checkout principal em minúsculas>`. Ex.: `multi-agent-start-3f2a1b`. O sufixo derivado do caminho garante unicidade entre projetos, inclusive entre dois repositórios com o mesmo nome; nenhum caminho absoluto pessoal é gravado em arquivo versionado.
+- O parâmetro opcional `-WorktreeArea <caminho>` dos scripts sobrepõe a área para testes ou local alternativo; o padrão é sempre a fórmula acima.
+- `worktree.directory` do OpenCode para este checkout fica no overlay local `.opencode/opencode.jsonc` (ignorado pelo Git), apontando para a mesma área; o template versionado não fixa caminho.
+
+Regras gerais: sem sobreposição de arquivos entre tarefas paralelas; tarefas dependentes executam em sequência; quando a sobreposição for inevitável, una as tarefas ou serialize-as.
+
+## Fluxo do lote
+
+1. **Aprovação**: o humano autoriza expressamente o lote e o escopo. Sem autorização, nada abaixo é executado.
+2. **Inspecionar estado**: worktree principal limpo ou com alterações do usuário registradas (não descartadas); `main` no estado esperado; sem lote ativo conflitante.
+3. **Inicializar** (orquestrador, a partir da árvore principal):
+
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Initialize-Batch.ps1 -BatchId batch-2026-12-05-auth -Tasks login,perfil
+   ```
+
+   Cria `int/<BatchId>` e `task/.../<slug>` a partir do mesmo commit base (HEAD da `main` por padrão; `-BaseRef` para outro ancestral), cria os worktrees na área, replica o overlay de modelos para cada worktree e imprime a base e os caminhos. Recusa identificadores inválidos, colisões de branch/worktree e overlay inválido (o lote não inicia com modelos não configurados ou de provedor não autorizado). Idempotente: se o lote já existe completo com a mesma base e as mesmas tarefas, relata "já inicializado" sem alterar nada.
+4. **Delegar** (max. 3 simultâneos): cada prompt de subagente contém o worktree designado, a branch, os arquivos atribuídos, os critérios e o formato de relatório. O subagente deve mover a própria sessão para o worktree designado (ferramenta `opencode_session_move`) **antes de editar**; sem o self-move, as edições gravariam na árvore principal e a tarefa deve ser interrompida e refeita. Verificação de runtime pendente: disponibilidade do self-move para cada perfil e se a fronteira de permissões passa a seguir o novo Location.
+5. **Executar tarefas**: edições apenas nos arquivos atribuídos; commits locais por tarefa:
+
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Save-TaskCommit.ps1 -BatchId batch-2026-12-05-auth -Task login -Files src/x.cs,src/y.cs -Message "mensagem curta" [-Scope src/]
+   ```
+
+   O script valida worktree registrado, branch atual, caminhos dentro do worktree, arquivos não ignorados e, com `-Scope`, a restrição de propriedade; prepara exatamente os arquivos listados (nunca "commitar tudo") e cria o commit na branch da tarefa. O valor especial `-Task int` opera no worktree de integração e é a forma validada de commitar o checkpoint vivo e outras alterações da `int/<BatchId>`.
+6. **Relatório estruturado** (todo subagente, na mensagem final):
+
+   ```
+   Tarefa/branch: task/<lote>/<tarefa>
+   Worktree: <caminho>
+   Status: concluído / bloqueado / parcial
+   Arquivos alterados: <lista>
+   Commits: <shas>
+   Validações executadas e resultados: <comandos e resultados reais>
+   Premissas e ressalvas: <se houver>
+   Bloqueios e próxima ação: <se houver>
+   ```
+7. **Integrar** (integrator, no worktree de integração), na ordem planejada:
+
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Merge-TaskBranch.ps1 -BatchId batch-2026-12-05-auth -Task login
+   ```
+
+   Valida destino `int/<BatchId>` (nunca `main`), worktree registrado, branch atual e worktree da tarefa sem alterações não commitadas (recusa com lista de arquivos pendentes; `-IgnoreDirtyTaskWorktree` é escape explícito). Idempotente: relata "já integrada" quando a branch já é ancestral. Em conflito, **falha sem descartar estado**: reporta o código de saída e os caminhos conflitantes e instrui resolução manual ou `git merge --abort` (com aprovação) — ver "Conflitos".
+8. **Validar** (QA, no worktree de integração): confere o resultado combinado contra os critérios de aceite, incluindo alterações fora do escopo atribuído; relata achados ao orquestrador. Alterações não intencionais voltam ao dono da tarefa.
+9. **Checkpoint** (orquestrador; integrator se designado): mantém a seção do lote no checkpoint **dentro do worktree de integração** com: identificador; commit base; branch de integração; tarefas e dependências; worktrees; branches e commits; status por tarefa; validações; bloqueios; próxima ação. Commite as atualizações do checkpoint na `int/<BatchId>` com `Save-TaskCommit.ps1 -Task int -Files docs/workflow/CHECKPOINT.md` antes de novos merges — o `Merge-TaskBranch` recusa integração com worktree de integração sujo.
+10. **Encerrar**: relatório ao humano com commits, branches e verificação de escopo; decisão humana sobre o destino do lote (merge autorizado na `main`, continuação ou descarte); limpeza conforme "Limpeza segura". O branch de integração e seu worktree só são removidos após decisão humana sobre o destino final do lote.
+
+## Overlay de modelos (replicação por worktree)
+
+O roteamento de modelos por persona é configuração local do projeto (`.opencode/opencode.jsonc`, ignorado pelo Git) e não existe automaticamente nos worktrees. `Sync-ModelsOverlay.ps1` replica e valida:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Sync-ModelsOverlay.ps1 -BatchId batch-2026-12-05-auth
+```
+
+- Copia byte a byte **somente** o overlay de modelos; nunca credenciais ou outros arquivos locais.
+- Antes de copiar valida: sintaxe JSONC; presença das nove personas com modelo definido (nenhuma persona cai silenciosamente em modelo default); provedor autorizado — padrão `opencode-go`; `openrouter` somente aceito com modelo explicitamente `free`; provedor `opencode` (Zen) sempre negado. Falha de validação interrompe o lote.
+- Não altera modelos existentes nem configurações globais; não instala nada.
+- `Initialize-Batch` executa a mesma validação/replicação ao criar cada worktree.
+- **Verificação de runtime pendente**: copiar o arquivo não garante que uma sessão movida para o worktree recarregue o overlay. No próximo teste real, confirme o modelo efetivo após o self-move (ver "Limitações e verificações pendentes").
+
+## Permissões e autorização do lote
+
+Uma autorização inicial de lote habilita, sem pedido adicional: criação de branches/worktrees do lote via `Initialize-Batch`; implementação no escopo autorizado; testes; commits locais via `Save-TaskCommit`; integração via `Merge-TaskBranch`; atualização do checkpoint; replicação de overlay; inspeção Git somente-leitura (`git status/diff/log/show/branch --list/worktree list/merge-base`).
+
+Exigem autorização humana específica (permanecem em `ask` ou negados): push e publicação (negados estruturalmente — publica-se fora de sessões de agente); merge na `main`; operações destrutivas (`reset --hard`, `clean`, `restore`, `checkout --`, exclusão forçada manual de branches com `git branch -D` fora do kit); descarte de qualquer alteração; exclusão de worktree com trabalho não preservado; alterações em credenciais e configurações globais. A exclusão de branch pelo `Remove-BatchWorktrees.ps1` só ocorre após comprovação explícita de preservação na branch de integração (`merge-base --is-ancestor`) e atestado `-ConfirmValidated`.
+
+Não há allowlist genérica de `git add/commit/merge`: essas operações passam exclusivamente pelos scripts, que validam contexto (identidade do repositório via `git-common-dir`, diretório real, worktree registrado, branch atual, BatchId, origem/destino, escopo, arquivos incluídos). A ÁRVORE PRINCIPAL nunca é alvo de edição durante lotes; alterações não commitadas do usuário são preservadas por não-toque.
+
+## Técnico x comportamental
+
+| Controle | Natureza | Observação |
+|---|---|---|
+| Permissões do OpenCode (`permissions`, `policies`, `external_directory`, `subagent` por perfil, `subagent_depth=1`) | Técnico | Imposto pelo runtime |
+| `max_concurrent_threads_per_session = 3` (Codex) | Técnico | Limite real de threads |
+| Sandbox Codex (`read-only`/`workspace-write` + `writable_roots`/`rules`) | Técnico | Fronteira da sessão inteira |
+| Negativa estrutural de push (deny + policy) | Técnico | Publicação só fora de sessões |
+| Validações dos scripts (`tools/batch`) | Técnico (do processo) | Validam antes de agir; contornáveis fora deles |
+| Max. 3 subagentes no OpenCode | Comportamental | Política; sem garantia do runtime |
+| Propriedade de arquivos / "só o worktree atribuído" | Comportamental | Sem barreira por arquivo no runtime |
+| Não usar `worktree_create`/`session_move` indevidamente | Comportamental | Sem ação de permissão documentada para esses utilitários |
+| Isolamento entre worktrees no modo sem self-move | Comportamental | Declarar explicitamente; preferir sequencial |
+| Worktrees como sandbox de SO | Não são | Processos mantêm autoridade do usuário |
+
+## Conflitos
+
+1. **Prevenir**: propriedade sem sobreposição; base comum; lotes pequenos; tarefas dependentes em série.
+2. **Detectar**: `Merge-TaskBranch` falha com estado conflitante reportado; nada é descartado nem abortado automaticamente.
+3. **Classificar**: (a) mecânico e não semântico — integrator resolve preservando as duas intenções, registro por huno no checkpoint; (b) mesma linha/intenção concorrente ou semântico — **parar** e reportar ao orquestrador; re-delegar a tarefa contra a base atualizada ou escalar ao humano.
+4. **Nunca**: resolução em massa `--ours`/`--theirs` sem revisão por huno; descarte de lado; auto-aborto silencioso. `git merge --abort` exige aprovação individual.
+
+## Recuperação (lote interrompido)
+
+1. Worktrees, branches e commits persistem em disco; o checkpoint vivo está no worktree de integração.
+2. Ao retomar, **reconcilie registros com o estado real antes de alterar**:
+
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Recover-Batch.ps1 -BatchId batch-2026-12-05-auth [-AsMarkdown]
+   ```
+
+   Relata: branches do lote; worktrees registrados x existentes; sujeira por worktree; ancestralidade das tasks vs `int`; presença e igualdade do overlay; checkpoint vivo presente. `-AsMarkdown` emite bloco factual pronto para colar no checkpoint. Orphan (worktree registrado com pasta sumida) é apenas relatado; `git worktree prune` é decisão manual e específica, nunca automática. Pasta existente sem registro também é relatada.
+3. `Get-BatchStatus.ps1` fornece o resumo factual corrente do lote; `-All` lista todos os lotes do projeto.
+4. Não há recuperação automática além desta reconciliação; a próxima ação vem do checkpoint reconciliado.
+
+## Limpeza segura
+
+Rotineira (worktrees de tarefa), apenas com comprovação por script:
+
+1. Worktree limpo — `git status --porcelain` vazio, incluindo arquivos não rastreados (o overlay replicado é arquivo ignorado; é excluído com a pasta e pode ser replicado de novo).
+2. Trabalho commitado e **ancestralidade explícita** da branch da tarefa na branch de integração correta (`git merge-base --is-ancestor`), não apenas HEAD ou `git branch -d` padrão.
+3. Validação concluída e ausência de sessão ativa no worktree atestadas pelo orquestrador com `-ConfirmValidated` (o script não consegue tecnicamente verificar sessões do runtime).
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Remove-BatchWorktrees.ps1 -BatchId batch-2026-12-05-auth            # previa (padrão)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Remove-BatchWorktrees.ps1 -BatchId batch-2026-12-05-auth -ConfirmValidated
+```
+
+- Sem `-ConfirmValidated` o script apenas prevê; `-WhatIf` também é suportado.
+- Recusa worktree sujo (lista os arquivos), branch não integrada, worktree fora do lote e tentativa de remover o worktree/branch de integração — estes permanecem preservados até decisão apropriada.
+- O branch de integração **nunca** é removido por script; destino final do lote é decisão humana (merge autorizado, arquivamento ou descarte explícito).
+- Worktrees sujos, abandonados, órfãos ou com commits não integrados permanecem preservados.
+
+## Limitações e verificações pendentes de runtime
+
+Estes pontos **não foram verificados em execução real** nesta etapa (testes determinísticos cobrem apenas o comportamento dos scripts):
+
+1. Self-move: disponibilidade de `opencode_session_move` no catálogo de cada perfil subagente; se indisponível, operar sequencial ou declarar paralelo comportamental.
+2. Fronteira de permissões após o self-move: se o novo Location passa a definir "interno" para `read`/`edit` e "externo" (`external_directory`) para o resto.
+3. Recarga do overlay após movimentação de sessão (procedimento de checagem no próximo teste real: mover sessão → confirmar modelo efetivo → só então aceitar a tarefa como isolada).
+4. `grep`/`glob` fora do Location: a documentação do OpenCode lista o check `external_directory` para `read`/`edit`/`write`/`patch`, não para `grep`/`glob` — verificar comportamento adversarial.
+5. Utilitários `worktree_create`/`worktree_list`/`session_move` sem ação de permissão documentada: instrução é o único controle; QA revisa diffs por vazamento de escopo.
+6. Limite de concorrência 3 no OpenCode: política; validar com quarto despacho se desejado.
+7. Codex: detecção de project root em worktree (`.git` arquivo), confiança por worktree, `max_depth` em backends recentes — ver `.codex/README.md`.
+
+## Codex
+
+Compatibilidade e modos C1 (soft-isolado em sessão única) e C2 (multiprocesso, não implementado) estão documentados em `.codex/README.md`. Não há orquestração multiprocesso nesta etapa; sem isolamento duro por subagente, prefira sequencial ou declare o paralelo como comportamental.
