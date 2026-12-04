@@ -554,7 +554,7 @@ It 'T16 Configuracoes reais do template: JSONC valido, push negado, overlay com 
 # ----------------------------------------------------------------------------
 # T17-T19 barreiras de seguranca (ADR-002)
 # ----------------------------------------------------------------------------
-It 'T17 Save-TaskCommit recusa barreiras sem escape; com -AllowBarrierChanges commita e avisa' {
+It 'T17 Save-TaskCommit recusa barreiras incondicionalmente; escape antigo nao existe mais' {
     $repo = New-TestRepo 't17'
     $area = Join-Path $script:AreaBase 't17'
     Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-bar', '-Tasks', 'login', '-WorktreeArea', $area)) 0 'inicializacao falhou'
@@ -567,18 +567,18 @@ It 'T17 Save-TaskCommit recusa barreiras sem escape; com -AllowBarrierChanges co
     $res = Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-bar', '-Task', 'login', '-Files', 'opencode.jsonc,tools/batch/Get-BatchStatus.ps1', '-Message', 'tentativa indevida', '-WorktreeArea', $area)
     Assert-True ($res.Code -ne 0) 'commit com barreiras deveria ser recusado'
     Assert-True ($res.Text -match 'barreira') 'mensagem deveria citar barreira'
+    Assert-True ($res.Text -match 'procedimento administrativo') 'mensagem deveria citar o procedimento administrativo'
     Assert-True ($res.Text -match 'opencode\.jsonc' -and $res.Text -match 'Get-BatchStatus\.ps1') 'mensagem deveria listar os arquivos'
+
+    # O escape antigo (-AllowBarrierChanges) foi removido: invocar com ele falha
+    # por parametro inexistente - nenhum caminho de lote commita barreira.
+    $resEsc = Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-bar', '-Task', 'login', '-Files', 'opencode.jsonc', '-Message', 'escape', '-WorktreeArea', $area, '-AllowBarrierChanges')
+    Assert-True ($resEsc.Code -ne 0) 'escape removido deveria falhar (parametro inexistente)'
+    Assert-True ($resEsc.Text -notmatch 'Commit criado') 'nenhum commit deveria ser criado com o escape antigo'
 
     # Nada commitado: branch da tarefa segue com um unico commit (a base).
     $logRes = Invoke-TestGit -Repo $wt -GitArgs @('log', '--oneline')
     Assert-Equal @(($logRes.Text -split "`r?`n" | Where-Object { $_ -ne '' })).Count 1 'branch da tarefa nao deveria ter commits extras'
-
-    # Escape explicito commita com aviso.
-    $res2 = Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-bar', '-Task', 'login', '-Files', 'opencode.jsonc,tools/batch/Get-BatchStatus.ps1', '-Message', 'infra autorizada', '-WorktreeArea', $area, '-AllowBarrierChanges')
-    Assert-Exit $res2 0 'commit com escape autorizado falhou'
-    Assert-True ($res2.Text -match 'barreira') 'aviso de barreira ausente no commit autorizado'
-    $logRes2 = Invoke-TestGit -Repo $wt -GitArgs @('log', '--oneline')
-    Assert-Equal @(($logRes2.Text -split "`r?`n" | Where-Object { $_ -ne '' })).Count 2 'commit autorizado nao criado'
 }
 
 It 'T18 Test-KitBarrierPath reconhece barreiras na raiz do repositorio' {
@@ -598,27 +598,52 @@ It 'T18 Test-KitBarrierPath reconhece barreiras na raiz do repositorio' {
     Assert-False (Test-KitBarrierPath -RelPath '') 'caminho vazio nao e barreira'
 }
 
-It 'T19 Merge-TaskBranch avisa quando o merge toca barreiras' {
+It 'T19 Merge-TaskBranch recusa branch que altera barreira; int permanece inalterada' {
     $repo = New-TestRepo 't19'
     $area = Join-Path $script:AreaBase 't19'
     Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-bar2', '-Tasks', 'infra', '-WorktreeArea', $area)) 0 'inicializacao falhou'
     $wt = Join-Path $area 'batch-2026-01-01-bar2-infra'
+    $wtI = Join-Path $area 'batch-2026-01-01-bar2-int'
 
-    # Branch de tarefa com mudanca de barreira commitada via escape autorizado.
-    Add-Content -LiteralPath (Join-Path $wt '.gitignore') -Value '# linha de teste de infraestrutura' -Encoding UTF8
-    Assert-Exit (Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-bar2', '-Task', 'infra', '-Files', '.gitignore', '-Message', 'infra autorizada', '-WorktreeArea', $area, '-AllowBarrierChanges')) 0 'commit de barreira autorizado falhou'
+    # Vetor realista: commit de barreira feito com git direto no worktree da
+    # tarefa (o kit recusaria; git direto exige aprovacao e permanece possivel).
+    Add-Content -LiteralPath (Join-Path $wt '.gitignore') -Value '# linha de teste indevida em barreira' -Encoding UTF8
+    $null = Invoke-TestGit -Repo $wt -GitArgs @('add', '.gitignore')
+    $null = Invoke-TestGit -Repo $wt -GitArgs @('commit', '-m', 'barreira via git direto')
 
+    $intBefore = (Invoke-TestGit -Repo $wtI -GitArgs @('rev-parse', 'HEAD')).Text.Trim()
     $res = Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-bar2', '-Task', 'infra', '-WorktreeArea', $area)
-    Assert-Exit $res 0 'merge deveria ter sucesso'
-    Assert-True ($res.Text -match 'AVISO de barreira') 'aviso de barreira ausente no merge'
-    Assert-True ($res.Text -match '\.gitignore') 'aviso deveria citar .gitignore'
+    Assert-True ($res.Code -ne 0) 'merge de branch com barreira deveria ser recusado'
+    Assert-True ($res.Text -match 'barreira') 'mensagem deveria citar barreira'
+    Assert-True ($res.Text -match 'RECUSADA') 'mensagem deveria declarar recusa'
+    Assert-True ($res.Text -match '\.gitignore') 'mensagem deveria citar .gitignore'
+
+    # Nada foi mesclado: int no mesmo commit e branch de tarefa nao e ancestral.
+    $intAfter = (Invoke-TestGit -Repo $wtI -GitArgs @('rev-parse', 'HEAD')).Text.Trim()
+    Assert-Equal $intAfter $intBefore 'branch int nao deveria ter mudado'
+    Assert-False (Test-KitAncestor -MainRoot $repo -Branch 'task/batch-2026-01-01-bar2/infra' -Ancestor 'int/batch-2026-01-01-bar2') 'task nao deveria ter virado ancestral'
 }
 
 # ----------------------------------------------------------------------------
 # T20 configuracoes reais do template: barreiras por perfil e allowlist nova
 # ----------------------------------------------------------------------------
-It 'T20 Perfis reais negam edicao de barreiras apos o allow generico; raiz libera inspecao, harness e skill' {
+It 'T20 Barreiras negadas globalmente na raiz, re-permitidas ao orquestrador e negadas por perfil; question centralizado' {
     $root = $script:TemplateRoot
+
+    # Camada global: denies de edicao de barreira e de question na raiz.
+    $cfg = ConvertFrom-KitJsonc -Path (Join-Path $root 'opencode.jsonc')
+    foreach ($res in @('opencode.jsonc', '.gitignore', '.opencode/agents/*', '.opencode/commands/*', '.opencode/opencode.jsonc', '.opencode/opencode.local.*', '.codex/*', 'tools/batch/*')) {
+        Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'edit' -and $_.resource -eq $res -and $_.effect -eq 'deny' }).Count -eq 1) "deny global de '$res' ausente na raiz"
+    }
+    Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'question' -and $_.resource -eq '*' -and $_.effect -eq 'deny' }).Count -eq 1) 'deny global de question ausente'
+
+    # Excecao unica: o orquestrador re-permite edicao e question.
+    $orch = [System.IO.File]::ReadAllText((Join-Path $root '.opencode\agents\orchestrator.md'))
+    Assert-True ($orch -match '(?s)action: edit.*?resource: "\*".*?effect: allow') 'orchestrator sem re-permissao de edicao'
+    Assert-True ($orch -match '(?s)action: question.*?resource: "\*".*?effect: allow') 'orchestrator sem allow de question'
+
+    # Implementadores e integrator: denies de barreira APOS o allow generico
+    # (regras de perfil anexam depois das globais e venceriam a negacao global).
     foreach ($n in @('developer', 'backend_developer', 'frontend_developer', 'integrator')) {
         $t = [System.IO.File]::ReadAllText((Join-Path $root ".opencode\agents\$n.md"))
         $editIdx = $t.IndexOf('action: edit')
@@ -634,10 +659,13 @@ It 'T20 Perfis reais negam edicao de barreiras apos o allow generico; raiz liber
         }
     }
 
-    $orch = [System.IO.File]::ReadAllText((Join-Path $root '.opencode\agents\orchestrator.md'))
-    Assert-True ($orch -match '(?s)action: question.*?resource: "\*".*?effect: allow') 'orchestrator sem allow de question'
+    # Subagentes nao re-permitem question (a negacao global vale para eles).
+    foreach ($n in @('developer', 'backend_developer', 'frontend_developer', 'integrator', 'qa', 'explorer', 'systems_analyst', 'tech_lead')) {
+        $t = [System.IO.File]::ReadAllText((Join-Path $root ".opencode\agents\$n.md"))
+        Assert-False ($t -match '(?s)action: question.*?effect: allow') "$n nao deveria re-permitir question"
+    }
 
-    $cfg = ConvertFrom-KitJsonc -Path (Join-Path $root 'opencode.jsonc')
+    # Allowlists novas da raiz: inspecao git adicional, harness e skill.
     foreach ($r in @('git rev-parse *', 'git ls-files *', 'git check-ignore *')) {
         Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -eq $r -and $_.effect -eq 'allow' }).Count -eq 1) "allow de '$r' ausente na raiz"
     }

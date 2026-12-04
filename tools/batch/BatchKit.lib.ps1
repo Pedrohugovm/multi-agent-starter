@@ -204,12 +204,17 @@ function ConvertTo-KitList {
 #
 # Arquivos que sustentam as proprias restricoes: permissoes do runtime, perfis
 # de agente, kit validado e .gitignore. Em lotes comuns, implementadores nao os
-# alteram: o runtime nega a edicao por perfil (.opencode/agents/*.md) e o
-# Save-TaskCommit recusa commits desses caminhos sem escape explicito
-# (-AllowBarrierChanges, reservado a mudanca de infraestrutura autorizada).
-# Isto e validacao de processo, nao sandbox: escrita direta por shell ou por
-# ferramentas externas ao runtime permanece possivel com aprovacao humana e a
-# fronteira real continua sendo a permissao do runtime e o merge humano na main.
+# alteram: o runtime nega a edicao (deny global na raiz + denies por perfil
+# apos o "edit * allow"), o Save-TaskCommit recusa incondicionalmente commits
+# desses caminhos e o Merge-TaskBranch recusa a integracao de branches que os
+# alteram. NAO existe escape em lote: mudanca de barreira e infraestrutura e
+# segue procedimento administrativo separado (fora de lote, commits diretos
+# sujeitos a aprovacao nativa por operacao, decisao registrada em ADR quando
+# duravel, merge humano na main).
+# Isto e validacao de processo, nao sandbox: escrita direta por shell com
+# aprovacao humana, ferramentas externas ao runtime ou edicao fora do repositorio
+# permanecem possiveis; a fronteira real continua sendo a permissao do runtime
+# (global + por perfil) e a aprovacao humana.
 # ----------------------------------------------------------------------------
 
 $script:KitBarrierPrefixes = @(

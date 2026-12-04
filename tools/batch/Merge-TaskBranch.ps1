@@ -6,6 +6,8 @@ Valida antes de agir: lote, tarefa, worktree de integracao registrado, branch
 atual do worktree de integracao (o destino e SEMPRE int/<BatchId>; nunca main),
 worktree de integracao limpo (checkpoint vivo deve estar commitado) e worktree
 da tarefa sem alteracoes nao commitadas (escape explicito -IgnoreDirtyTaskWorktree).
+Recusa branches de tarefa que alterem barreiras de seguranca do template
+(ADR-002) - nao existe escape em lote para infraestrutura.
 Idempotente: relata "ja integrada" quando a branch ja e ancestral.
 Em conflito: falha sem descartar nada, reportando o estado; resolucao e manual.
 
@@ -83,8 +85,24 @@ try {
         exit 0
     }
 
+    # Barreiras de seguranca (ADR-002): recusa ANTES de mesclar quando a branch
+    # da tarefa altera arquivos de barreira (independente de como o commit foi
+    # criado - o kit recusa, mas git direto aprovado permanece vetorial).
+    # Nao existe escape em lote: mudanca de barreira e infraestrutura e segue
+    # procedimento administrativo separado (fora de lote, commits diretos com
+    # aprovacao nativa por operacao, ADR quando duravel, merge humano).
+    $mbRes = Invoke-KitGit -RepoDir $intPath -GitArgs @('merge-base', $intBranch, $taskBranch)
+    $baseForDiff = $mbRes.Text.Trim()
+    $diffRes = Invoke-KitGit -RepoDir $intPath -GitArgs @('diff', '--name-only', $baseForDiff, $taskBranch)
+    $taskPaths = @($diffRes.Text -split "`r?`n" | Where-Object { $_ -ne '' })
+    $barrierInTask = @($taskPaths | Where-Object { Test-KitBarrierPath -RelPath $_ })
+    if ($barrierInTask.Count -gt 0) {
+        Write-Output "Branch da tarefa '$taskBranch' altera arquivo(s) de barreira de seguranca: $($barrierInTask -join ', ')."
+        Write-Output "Integracao RECUSADA - nada foi mesclado (int/$BatchId inalterada). Mudanca de barreira e infraestrutura: procedimento administrativo separado, fora de lote, com aprovacao humana por operacao e decisao registrada (ADR-002)."
+        exit 1
+    }
+
     # Integracao (destino validado = int/<BatchId>).
-    $prevHead = (Invoke-KitGit -RepoDir $intPath -GitArgs @('rev-parse', 'HEAD')).Text.Trim()
     $mergeMessage = "merge: $taskBranch -> $intBranch"
     $mergeRes = Invoke-KitGit -RepoDir $intPath -GitArgs (@('merge', '--no-ff', '-m', $mergeMessage, $taskBranch)) -AllowFailure
     if ($mergeRes.Code -ne 0) {
@@ -103,18 +121,6 @@ try {
     }
 
     $sha = (Invoke-KitGit -RepoDir $intPath -GitArgs @('rev-parse', 'HEAD')).Text.Trim()
-
-    # Aviso de barreiras (ADR-002): o merge pode trazer alteracoes em arquivos
-    # que sustentam as restricoes do template mesmo sem edicao direta no
-    # worktree (commit anterior com escape). Nao bloqueia; e achado para
-    # orquestrador/QA - em lote comum, tocar barreira e vazamento de escopo.
-    $changedRes = Invoke-KitGit -RepoDir $intPath -GitArgs @('diff', '--name-only', $prevHead, 'HEAD')
-    $changed = @($changedRes.Text -split "`r?`n" | Where-Object { $_ -ne '' })
-    $barrierChanged = @($changed | Where-Object { Test-KitBarrierPath -RelPath $_ })
-    if ($barrierChanged.Count -gt 0) {
-        Write-Output "AVISO de barreira: o merge tocou arquivo(s) de seguranca do template: $($barrierChanged -join ', '). Em lote comum isto e vazamento de escopo - reporte ao orquestrador (QA deve tratar como achado); mudanca de infraestrutura exige autorizacao explicita e registro de decisao (ADR-002)."
-    }
-
     Write-Output "Integrado: $taskBranch -> $intBranch (merge $sha)"
     exit 0
 }

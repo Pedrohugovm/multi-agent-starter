@@ -15,10 +15,11 @@ o checkpoint vivo e outras alteracoes da branch int/<BatchId>).
 
 Barreiras de seguranca (ADR-002): arquivos que sustentam as proprias restricoes
 do template (opencode.jsonc, .gitignore, .opencode/agents|commands|configs
-locais, .codex/config.toml, .codex/agents/, tools/batch/) sao RECUSADOS em
-commits de tarefa e de integracao. O escape -AllowBarrierChanges e exclusivo
-de mudanca de infraestrutura expressamente autorizada (orquestrador/humano),
-com decisao registrada (ADR quando duravel).
+locais, .codex/config.toml, .codex/agents/, tools/batch/) sao RECUSADOS
+incondicionalmente - nao existe escape em lote. Mudanca de barreira e
+infraestrutura e segue procedimento administrativo separado: realizada fora de
+lote pelo orquestrador, com commits diretos sujeitos a aprovacao nativa por
+operacao, decisao registrada (ADR quando duravel) e merge humano na main.
 
 Runbook: docs/workflow/GIT_WORKTREES.md. Exemplos:
   powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Save-TaskCommit.ps1 -BatchId batch-2026-12-05-auth -Task login -Files src/x.cs,src/y.cs -Message "login: valida token" -Scope src/
@@ -31,8 +32,7 @@ param(
     [Parameter(Mandatory = $true)][string[]]$Files,
     [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Message,
     [AllowEmptyString()][string]$WorktreeArea,
-    [string[]]$Scope,
-    [switch]$AllowBarrierChanges
+    [string[]]$Scope
 )
 
 $ErrorActionPreference = 'Stop'
@@ -119,12 +119,9 @@ try {
         $resolved += $rel
     }
 
-    if ($barrierHits.Count -gt 0 -and -not $AllowBarrierChanges) {
-        $names = (Get-KitBarrierNames) -join ', '
-        throw "Arquivo(s) de barreira de seguranca no commit (recusado): $($barrierHits -join ', '). Esses arquivos sustentam as proprias restricoes do template ($names). Use -AllowBarrierChanges SOMENTE para mudanca de infraestrutura expressamente autorizada pelo orquestrador/humano, com decisao registrada (ADR quando duravel)."
-    }
     if ($barrierHits.Count -gt 0) {
-        Write-Warning "Commit autorizado inclui barreira(s) de seguranca: $($barrierHits -join ', ') - confirme autorizacao e registro de decisao (ADR quando duravel)."
+        $names = (Get-KitBarrierNames) -join ', '
+        throw "Arquivo(s) de barreira de seguranca no commit (recusado): $($barrierHits -join ', '). Esses arquivos sustentam as proprias restricoes do template ($names). Nao existe escape em lote: mudanca de barreira e infraestrutura e segue procedimento administrativo separado (fora de lote, commits diretos com aprovacao humana por operacao, decisao registrada em ADR quando duravel)."
     }
 
     # Prepara exatamente os arquivos validados e commita.
