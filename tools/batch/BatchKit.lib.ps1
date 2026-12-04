@@ -200,6 +200,52 @@ function ConvertTo-KitList {
 }
 
 # ----------------------------------------------------------------------------
+# Barreiras de seguranca do template (ADR-002)
+#
+# Arquivos que sustentam as proprias restricoes: permissoes do runtime, perfis
+# de agente, kit validado e .gitignore. Em lotes comuns, implementadores nao os
+# alteram: o runtime nega a edicao por perfil (.opencode/agents/*.md) e o
+# Save-TaskCommit recusa commits desses caminhos sem escape explicito
+# (-AllowBarrierChanges, reservado a mudanca de infraestrutura autorizada).
+# Isto e validacao de processo, nao sandbox: escrita direta por shell ou por
+# ferramentas externas ao runtime permanece possivel com aprovacao humana e a
+# fronteira real continua sendo a permissao do runtime e o merge humano na main.
+# ----------------------------------------------------------------------------
+
+$script:KitBarrierPrefixes = @(
+    'opencode.jsonc',                # config raiz de permissoes do OpenCode
+    '.gitignore',                    # mantem credenciais e locais fora do versionamento
+    '.opencode/agents/',             # perfis e permissoes por persona (frontmatter)
+    '.opencode/commands/',           # comandos de fluxo
+    '.opencode/opencode.jsonc',      # overlay local de modelos
+    '.opencode/opencode.local.json', # variantes locais do overlay
+    '.opencode/opencode.local.jsonc',
+    '.codex/config.toml',            # sandbox do adaptador Codex
+    '.codex/agents/',                # perfis do adaptador Codex
+    'tools/batch/'                   # este kit (barreiras de processo)
+)
+
+function Test-KitBarrierPath {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$RelPath)
+
+    if ([string]::IsNullOrWhiteSpace($RelPath)) { return $false }
+    $rel = ($RelPath -replace '\\', '/').Trim('/')
+    if ($rel -eq '') { return $false }
+    foreach ($p in $script:KitBarrierPrefixes) {
+        if ($p.EndsWith('/')) {
+            if ($rel.StartsWith($p, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+        }
+        elseif ([string]::Equals($rel, $p, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
+function Get-KitBarrierNames {
+    return , @($script:KitBarrierPrefixes)
+}
+
+# ----------------------------------------------------------------------------
 # Branches e estado
 # ----------------------------------------------------------------------------
 

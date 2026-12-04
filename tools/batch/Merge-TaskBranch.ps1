@@ -84,6 +84,7 @@ try {
     }
 
     # Integracao (destino validado = int/<BatchId>).
+    $prevHead = (Invoke-KitGit -RepoDir $intPath -GitArgs @('rev-parse', 'HEAD')).Text.Trim()
     $mergeMessage = "merge: $taskBranch -> $intBranch"
     $mergeRes = Invoke-KitGit -RepoDir $intPath -GitArgs (@('merge', '--no-ff', '-m', $mergeMessage, $taskBranch)) -AllowFailure
     if ($mergeRes.Code -ne 0) {
@@ -102,6 +103,18 @@ try {
     }
 
     $sha = (Invoke-KitGit -RepoDir $intPath -GitArgs @('rev-parse', 'HEAD')).Text.Trim()
+
+    # Aviso de barreiras (ADR-002): o merge pode trazer alteracoes em arquivos
+    # que sustentam as restricoes do template mesmo sem edicao direta no
+    # worktree (commit anterior com escape). Nao bloqueia; e achado para
+    # orquestrador/QA - em lote comum, tocar barreira e vazamento de escopo.
+    $changedRes = Invoke-KitGit -RepoDir $intPath -GitArgs @('diff', '--name-only', $prevHead, 'HEAD')
+    $changed = @($changedRes.Text -split "`r?`n" | Where-Object { $_ -ne '' })
+    $barrierChanged = @($changed | Where-Object { Test-KitBarrierPath -RelPath $_ })
+    if ($barrierChanged.Count -gt 0) {
+        Write-Output "AVISO de barreira: o merge tocou arquivo(s) de seguranca do template: $($barrierChanged -join ', '). Em lote comum isto e vazamento de escopo - reporte ao orquestrador (QA deve tratar como achado); mudanca de infraestrutura exige autorizacao explicita e registro de decisao (ADR-002)."
+    }
+
     Write-Output "Integrado: $taskBranch -> $intBranch (merge $sha)"
     exit 0
 }

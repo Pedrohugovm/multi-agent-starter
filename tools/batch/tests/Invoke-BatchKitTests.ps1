@@ -106,6 +106,7 @@ function Invoke-TestGit {
 }
 
 function Assert-True { param([bool]$Cond, [string]$Msg) if (-not $Cond) { throw $Msg } }
+function Assert-False { param([bool]$Cond, [string]$Msg) if ($Cond) { throw $Msg } }
 function Assert-Equal { param($A, $B, [string]$Msg) if ("$A" -ne "$B") { throw "$Msg (esperado '$B', obtido '$A')" } }
 function Assert-Exit { param($Res, [int]$Code, [string]$Msg) if ($Res.Code -ne $Code) { throw "$Msg (codigo $($Res.Code), esperado $Code). Saida:`n$($Res.Text)" } }
 
@@ -548,6 +549,100 @@ It 'T16 Configuracoes reais do template: JSONC valido, push negado, overlay com 
     Assert-Equal $models.Count 9 'overlay real deveria mapear as nove personas'
 
     $null = ConvertFrom-KitJsonc -Path (Join-Path $root '.opencode\opencode.models.example.jsonc')
+}
+
+# ----------------------------------------------------------------------------
+# T17-T19 barreiras de seguranca (ADR-002)
+# ----------------------------------------------------------------------------
+It 'T17 Save-TaskCommit recusa barreiras sem escape; com -AllowBarrierChanges commita e avisa' {
+    $repo = New-TestRepo 't17'
+    $area = Join-Path $script:AreaBase 't17'
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-bar', '-Tasks', 'login', '-WorktreeArea', $area)) 0 'inicializacao falhou'
+    $wt = Join-Path $area 'batch-2026-01-01-bar-login'
+
+    # Implementador tenta commitar alteracoes em barreiras do template.
+    Add-Content -LiteralPath (Join-Path $wt 'tools\batch\Get-BatchStatus.ps1') -Value '# alteracao indevida em barreira' -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $wt 'opencode.jsonc') -Value '{ "probe": true }' -Encoding UTF8
+
+    $res = Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-bar', '-Task', 'login', '-Files', 'opencode.jsonc,tools/batch/Get-BatchStatus.ps1', '-Message', 'tentativa indevida', '-WorktreeArea', $area)
+    Assert-True ($res.Code -ne 0) 'commit com barreiras deveria ser recusado'
+    Assert-True ($res.Text -match 'barreira') 'mensagem deveria citar barreira'
+    Assert-True ($res.Text -match 'opencode\.jsonc' -and $res.Text -match 'Get-BatchStatus\.ps1') 'mensagem deveria listar os arquivos'
+
+    # Nada commitado: branch da tarefa segue com um unico commit (a base).
+    $logRes = Invoke-TestGit -Repo $wt -GitArgs @('log', '--oneline')
+    Assert-Equal @(($logRes.Text -split "`r?`n" | Where-Object { $_ -ne '' })).Count 1 'branch da tarefa nao deveria ter commits extras'
+
+    # Escape explicito commita com aviso.
+    $res2 = Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-bar', '-Task', 'login', '-Files', 'opencode.jsonc,tools/batch/Get-BatchStatus.ps1', '-Message', 'infra autorizada', '-WorktreeArea', $area, '-AllowBarrierChanges')
+    Assert-Exit $res2 0 'commit com escape autorizado falhou'
+    Assert-True ($res2.Text -match 'barreira') 'aviso de barreira ausente no commit autorizado'
+    $logRes2 = Invoke-TestGit -Repo $wt -GitArgs @('log', '--oneline')
+    Assert-Equal @(($logRes2.Text -split "`r?`n" | Where-Object { $_ -ne '' })).Count 2 'commit autorizado nao criado'
+}
+
+It 'T18 Test-KitBarrierPath reconhece barreiras na raiz do repositorio' {
+    Assert-True  (Test-KitBarrierPath -RelPath 'opencode.jsonc') 'opencode.jsonc deveria ser barreira'
+    Assert-True  (Test-KitBarrierPath -RelPath 'tools/batch/BatchKit.lib.ps1') 'kit deveria ser barreira'
+    Assert-True  (Test-KitBarrierPath -RelPath 'tools\batch\tests\Invoke-BatchKitTests.ps1') 'tests do kit deveria ser barreira'
+    Assert-True  (Test-KitBarrierPath -RelPath '.opencode/agents/developer.md') 'perfis deveriam ser barreira'
+    Assert-True  (Test-KitBarrierPath -RelPath '.opencode/commands/plan-batch.md') 'comandos deveriam ser barreira'
+    Assert-True  (Test-KitBarrierPath -RelPath '.opencode/opencode.jsonc') 'overlay local deveria ser barreira'
+    Assert-True  (Test-KitBarrierPath -RelPath '.gitignore') '.gitignore deveria ser barreira'
+    Assert-True  (Test-KitBarrierPath -RelPath '.codex/config.toml') 'config do codex deveria ser barreira'
+    Assert-True  (Test-KitBarrierPath -RelPath '.codex/agents/developer.toml') 'perfis do codex deveriam ser barreira'
+    Assert-False (Test-KitBarrierPath -RelPath 'docs/opencode.jsonc') 'arquivo homonimo fora da raiz nao e barreira'
+    Assert-False (Test-KitBarrierPath -RelPath 'docs/workflow/CHECKPOINT.md') 'checkpoint nao e barreira'
+    Assert-False (Test-KitBarrierPath -RelPath 'src/tools/batch/x.txt') 'caminho com prefixo no meio nao e barreira'
+    Assert-False (Test-KitBarrierPath -RelPath 'opencode.jsonc.bak') 'variante .bak nao e barreira'
+    Assert-False (Test-KitBarrierPath -RelPath '') 'caminho vazio nao e barreira'
+}
+
+It 'T19 Merge-TaskBranch avisa quando o merge toca barreiras' {
+    $repo = New-TestRepo 't19'
+    $area = Join-Path $script:AreaBase 't19'
+    Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-bar2', '-Tasks', 'infra', '-WorktreeArea', $area)) 0 'inicializacao falhou'
+    $wt = Join-Path $area 'batch-2026-01-01-bar2-infra'
+
+    # Branch de tarefa com mudanca de barreira commitada via escape autorizado.
+    Add-Content -LiteralPath (Join-Path $wt '.gitignore') -Value '# linha de teste de infraestrutura' -Encoding UTF8
+    Assert-Exit (Invoke-KitScript $repo 'Save-TaskCommit.ps1' @('-BatchId', 'batch-2026-01-01-bar2', '-Task', 'infra', '-Files', '.gitignore', '-Message', 'infra autorizada', '-WorktreeArea', $area, '-AllowBarrierChanges')) 0 'commit de barreira autorizado falhou'
+
+    $res = Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-bar2', '-Task', 'infra', '-WorktreeArea', $area)
+    Assert-Exit $res 0 'merge deveria ter sucesso'
+    Assert-True ($res.Text -match 'AVISO de barreira') 'aviso de barreira ausente no merge'
+    Assert-True ($res.Text -match '\.gitignore') 'aviso deveria citar .gitignore'
+}
+
+# ----------------------------------------------------------------------------
+# T20 configuracoes reais do template: barreiras por perfil e allowlist nova
+# ----------------------------------------------------------------------------
+It 'T20 Perfis reais negam edicao de barreiras apos o allow generico; raiz libera inspecao, harness e skill' {
+    $root = $script:TemplateRoot
+    foreach ($n in @('developer', 'backend_developer', 'frontend_developer', 'integrator')) {
+        $t = [System.IO.File]::ReadAllText((Join-Path $root ".opencode\agents\$n.md"))
+        $editIdx = $t.IndexOf('action: edit')
+        Assert-True ($editIdx -ge 0) "$n sem regra de edicao"
+        $allowIdx = $t.IndexOf('resource: "*"', $editIdx)
+        Assert-True ($allowIdx -gt $editIdx) "$n sem allow generico de edicao"
+        foreach ($res in @('opencode.jsonc', '.gitignore', '.opencode/agents/*', '.opencode/commands/*', '.opencode/opencode.jsonc', '.opencode/opencode.local.*', '.codex/*', 'tools/batch/*')) {
+            $needle = 'resource: "' + $res + '"'
+            $idx = $t.IndexOf($needle)
+            Assert-True ($idx -gt $allowIdx) "${n}: deny de '$res' ausente ou antes do allow generico"
+            $effectIdx = $t.IndexOf('effect: deny', $idx)
+            Assert-True ($effectIdx -gt $idx -and ($effectIdx - $idx) -lt 80) "${n}: deny de '$res' sem effect deny imediato"
+        }
+    }
+
+    $orch = [System.IO.File]::ReadAllText((Join-Path $root '.opencode\agents\orchestrator.md'))
+    Assert-True ($orch -match '(?s)action: question.*?resource: "\*".*?effect: allow') 'orchestrator sem allow de question'
+
+    $cfg = ConvertFrom-KitJsonc -Path (Join-Path $root 'opencode.jsonc')
+    foreach ($r in @('git rev-parse *', 'git ls-files *', 'git check-ignore *')) {
+        Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -eq $r -and $_.effect -eq 'allow' }).Count -eq 1) "allow de '$r' ausente na raiz"
+    }
+    Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -like '*tools/batch/tests/Invoke-BatchKitTests.ps1 *' -and $_.effect -eq 'allow' }).Count -eq 2) 'allowlist do harness (powershell+pwsh) ausente'
+    Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'skill' -and $_.resource -eq '*' -and $_.effect -eq 'allow' }).Count -eq 1) 'allow de skill ausente'
 }
 
 # ----------------------------------------------------------------------------
