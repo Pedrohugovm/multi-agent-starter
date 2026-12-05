@@ -12,7 +12,7 @@ Verifica tambem alteracoes INESPERADAS na arvore principal desde o inicio do
 lote (baseline registrado pelo Initialize-Batch; achado do drill 2: escrita
 cruzada na arvore principal foi permitida sem pedido nativo). Itens
 pre-existentes do usuario nao contam; lotes sem baseline (anteriores a revisao)
-seguem com nota informativa. Escape explicito: -IgnoreMainTreeDrift.
+seguem com nota informativa. Excecoes exigem procedimento administrativo separado, fora de lote, com aprovacao humana por operacao.
 Idempotente: relata "ja integrada" quando a branch ja e ancestral.
 Em conflito: falha sem descartar nada, reportando o estado; resolucao e manual.
 
@@ -24,8 +24,7 @@ param(
     [Parameter(Mandatory = $true)][string]$BatchId,
     [Parameter(Mandatory = $true)][string]$Task,
     [AllowEmptyString()][string]$WorktreeArea,
-    [switch]$IgnoreDirtyTaskWorktree,
-    [switch]$IgnoreMainTreeDrift
+    [switch]$IgnoreDirtyTaskWorktree
 )
 
 $ErrorActionPreference = 'Stop'
@@ -118,10 +117,10 @@ try {
     if (-not $drift.BaselinePresent) {
         Write-Output "Nota: baseline da arvore principal ausente (lote iniciado antes da revisao do drill 2); comparacao de alteracoes cruzadas indisponivel."
     }
-    elseif ($drift.NewEntries.Count -gt 0 -and -not $IgnoreMainTreeDrift) {
+    elseif ($drift.NewEntries.Count -gt 0) {
         Write-Output "Alteracoes INESPERADAS na arvore principal desde o inicio do lote (baseline: $($drift.PreExistingCount) pre-existente(s) do usuario):"
         foreach ($e in $drift.NewEntries) { Write-Output "  $e" }
-        Write-Output "Integracao RECUSADA - nada foi mesclado (int/$BatchId inalterada) e nada foi descartado. Possivel edicao cruzada por agente (comprovada no drill 2: sem fronteira tecnica de escrita entre worktrees/arvore principal do mesmo projeto) ou trabalho nao registrado. Preserve tudo, registre o bloqueio (checkpoint/OBSTACLES) e resolva com o orquestrador/humano antes de integrar. Para prosseguir conscientemente, use -IgnoreMainTreeDrift."
+        Write-Output "Integracao RECUSADA - nada foi mesclado (int/$BatchId inalterada) e nada foi descartado. Possivel edicao cruzada por agente (comprovada no drill 2: sem fronteira tecnica de escrita entre worktrees/arvore principal do mesmo projeto) ou trabalho nao registrado. Preserve tudo, registre o bloqueio (checkpoint/OBSTACLES) e encaminhe ao humano. Excecoes exigem procedimento administrativo separado, fora de lote, com aprovacao humana por operacao e decisao registrada."
         exit 1
     }
 

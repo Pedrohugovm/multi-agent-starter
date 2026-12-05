@@ -739,7 +739,7 @@ It 'T22 Save-TaskCommit exige -Scope em tarefas e recusa alteracoes fora do esco
 # ----------------------------------------------------------------------------
 # T23 deteccao de alteracoes cruzadas na arvore principal antes do merge
 # ----------------------------------------------------------------------------
-It 'T23 Merge recusa alteracoes novas na arvore principal (drift) preservando tudo; escape e lote legado sem baseline' {
+It 'T23 Merge recusa alteracoes novas na arvore principal (drift) preservando tudo; lote legado sem baseline' {
     $repo = New-TestRepo 't23'
     $area = Join-Path $script:AreaBase 't23'
     Assert-Exit (Invoke-KitScript $repo 'Initialize-Batch.ps1' @('-BatchId', 'batch-2026-01-01-drift', '-Tasks', 'login', '-WorktreeArea', $area, '-ConfirmPersonasAvailable')) 0 'inicializacao falhou'
@@ -760,11 +760,11 @@ It 'T23 Merge recusa alteracoes novas na arvore principal (drift) preservando tu
     Assert-False (Test-KitAncestor -MainRoot $repo -Branch 'task/batch-2026-01-01-drift/login' -Ancestor 'int/batch-2026-01-01-drift') 'task nao deveria ter virado ancestral'
     Assert-True (Test-Path -LiteralPath (Join-Path $repo 'probe-na-main.txt')) 'a recusa nao deveria descartar a alteracao'
 
-    # escape explicito -> integra conscientemente; alteracao permanece preservada
+    # O parametro de bypass nao existe: excecoes seguem procedimento administrativo.
     $res2 = Invoke-KitScript $repo 'Merge-TaskBranch.ps1' @('-BatchId', 'batch-2026-01-01-drift', '-Task', 'login', '-WorktreeArea', $area, '-IgnoreMainTreeDrift')
-    Assert-Exit $res2 0 'merge com escape falhou'
-    Assert-True (Test-KitAncestor -MainRoot $repo -Branch 'task/batch-2026-01-01-drift/login' -Ancestor 'int/batch-2026-01-01-drift') 'task deveria ser ancestral apos escape'
-    Assert-True (Test-Path -LiteralPath (Join-Path $repo 'probe-na-main.txt')) 'alteracao da arvore principal deveria permanecer para revisao'
+    Assert-True ($res2.Code -ne 0) 'parametro de bypass deveria ser recusado'
+    Assert-False (Test-KitAncestor -MainRoot $repo -Branch 'task/batch-2026-01-01-drift/login' -Ancestor 'int/batch-2026-01-01-drift') 'parametro de bypass nao deveria integrar task'
+    Assert-True (Test-Path -LiteralPath (Join-Path $repo 'probe-na-main.txt')) 'a recusa nao deveria descartar a alteracao'
 
     # lote legado (iniciado antes da revisao, sem baseline) -> nota informativa, merge segue
     $repo2 = New-TestRepo 't23b'
