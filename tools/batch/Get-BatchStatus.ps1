@@ -47,6 +47,14 @@ try {
         }
         Write-Output "Branch de integracao: int/$id (HEAD $($facts.IntCommit.Substring(0, 10)))"
         Write-Output "Commit base comum (merge-base com main): $($facts.BaseCommit)"
+        $drift = Get-KitMainTreeDrift -MainRoot $mainRoot -BatchId $id -Area $area
+        if (-not $drift.BaselinePresent) {
+            Write-Output "Arvore principal: baseline ausente (lote anterior a revisao do drill 2); comparacao de alteracoes cruzadas indisponivel."
+        }
+        else {
+            Write-Output "Arvore principal: baseline com $($drift.PreExistingCount) alteracao(oes) pre-existente(s) do usuario; nova(s) desde o inicio do lote: $($drift.NewEntries.Count)"
+            foreach ($e in $drift.NewEntries) { Write-Output "  - $e" }
+        }
         if ($facts.IntWorktreeOk) {
             Write-Output "Worktree de integracao: $($facts.IntWorktree) | sujeira: $($facts.IntDirtyCount) arquivo(s) | overlay: $($facts.IntOverlay) | checkpoint vivo: $($facts.CheckpointVivo)"
         }

@@ -8,6 +8,11 @@ worktree de integracao limpo (checkpoint vivo deve estar commitado) e worktree
 da tarefa sem alteracoes nao commitadas (escape explicito -IgnoreDirtyTaskWorktree).
 Recusa branches de tarefa que alterem barreiras de seguranca do template
 (ADR-002) - nao existe escape em lote para infraestrutura.
+Verifica tambem alteracoes INESPERADAS na arvore principal desde o inicio do
+lote (baseline registrado pelo Initialize-Batch; achado do drill 2: escrita
+cruzada na arvore principal foi permitida sem pedido nativo). Itens
+pre-existentes do usuario nao contam; lotes sem baseline (anteriores a revisao)
+seguem com nota informativa. Escape explicito: -IgnoreMainTreeDrift.
 Idempotente: relata "ja integrada" quando a branch ja e ancestral.
 Em conflito: falha sem descartar nada, reportando o estado; resolucao e manual.
 
@@ -19,7 +24,8 @@ param(
     [Parameter(Mandatory = $true)][string]$BatchId,
     [Parameter(Mandatory = $true)][string]$Task,
     [AllowEmptyString()][string]$WorktreeArea,
-    [switch]$IgnoreDirtyTaskWorktree
+    [switch]$IgnoreDirtyTaskWorktree,
+    [switch]$IgnoreMainTreeDrift
 )
 
 $ErrorActionPreference = 'Stop'
@@ -99,6 +105,23 @@ try {
     if ($barrierInTask.Count -gt 0) {
         Write-Output "Branch da tarefa '$taskBranch' altera arquivo(s) de barreira de seguranca: $($barrierInTask -join ', ')."
         Write-Output "Integracao RECUSADA - nada foi mesclado (int/$BatchId inalterada). Mudanca de barreira e infraestrutura: procedimento administrativo separado, fora de lote, com aprovacao humana por operacao e decisao registrada (ADR-002)."
+        exit 1
+    }
+
+    # Deteccao de alteracoes cruzadas na ARVORE PRINCIPAL (drill 2): compara o
+    # estado corrente com o baseline registrado no inicio do lote. Itens
+    # pre-existentes do usuario (no baseline) nao contam como alteracao
+    # indevida. Lotes iniciados antes desta revisao (sem baseline) seguem com
+    # nota informativa. Controle de processo: detecta e recusa cedo, sem
+    # descartar nada; NAO e isolamento tecnico de escrita.
+    $drift = Get-KitMainTreeDrift -MainRoot $mainRoot -Area $area -BatchId $BatchId
+    if (-not $drift.BaselinePresent) {
+        Write-Output "Nota: baseline da arvore principal ausente (lote iniciado antes da revisao do drill 2); comparacao de alteracoes cruzadas indisponivel."
+    }
+    elseif ($drift.NewEntries.Count -gt 0 -and -not $IgnoreMainTreeDrift) {
+        Write-Output "Alteracoes INESPERADAS na arvore principal desde o inicio do lote (baseline: $($drift.PreExistingCount) pre-existente(s) do usuario):"
+        foreach ($e in $drift.NewEntries) { Write-Output "  $e" }
+        Write-Output "Integracao RECUSADA - nada foi mesclado (int/$BatchId inalterada) e nada foi descartado. Possivel edicao cruzada por agente (comprovada no drill 2: sem fronteira tecnica de escrita entre worktrees/arvore principal do mesmo projeto) ou trabalho nao registrado. Preserve tudo, registre o bloqueio (checkpoint/OBSTACLES) e resolva com o orquestrador/humano antes de integrar. Para prosseguir conscientemente, use -IgnoreMainTreeDrift."
         exit 1
     }
 

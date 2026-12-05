@@ -50,6 +50,7 @@ try {
             Write-Output "- Worktree de integracao: $(if ($facts.IntWorktreeOk) { $facts.IntWorktree } elseif ($facts.IntWorktree) { "$($facts.IntWorktree) (ORFAO)" } else { "nao registrado" })"
             Write-Output "- Overlay de modelos no worktree de integracao: $($facts.IntOverlay)"
             Write-Output "- Checkpoint vivo: $($facts.CheckpointVivo)"
+            Write-Output "- Pre-voo de retomada: sessao aberta na raiz do projeto e personas verificadas; sem substituicao silenciosa por agente generico (ver runbook)"
             foreach ($t in $facts.Tasks) {
                 $line = "- Tarefa $($t.Slug): "
                 if ($t.Integrated) { $line += 'integrada' } else { $line += 'NAO integrada' }
@@ -77,6 +78,10 @@ try {
             continue
         }
         Write-Output "Commit base comum (merge-base com main): $($facts.BaseCommit)"
+        $drift = Get-KitMainTreeDrift -MainRoot $mainRoot -BatchId $id -Area $area
+        if ($drift.BaselinePresent) {
+            Write-Output "Arvore principal: $($drift.NewEntries.Count) alteracao(oes) NOVA(S) desde o baseline do lote ($($drift.PreExistingCount) pre-existente(s) registradas$([string]::Join('', @($drift.NewEntries | ForEach-Object { " | $_" }))))."
+        }
         Write-Output "Worktree de integracao: $(if ($facts.IntWorktreeOk) { "$($facts.IntWorktree) (sujeira: $($facts.IntDirtyCount); overlay: $($facts.IntOverlay))" } elseif ($facts.IntWorktree) { "$($facts.IntWorktree) -> PASTA INEXISTENTE (orfao)" } else { "NAO registrado" })"
         Write-Output "Checkpoint vivo: $($facts.CheckpointVivo)"
         if ($facts.IntWorktreeOk -and $facts.IntDirtyCount -gt 0) {
@@ -96,6 +101,7 @@ try {
             foreach ($d in $facts.UnregisteredDirs) { Write-Output "  - $d" }
         }
         Write-Output "Reconcilie o checkpoint com estes fatos ANTES de executar novas alteracoes. Nenhum estado foi modificado por este comando."
+        Write-Output "PRE-VOO DE RETOMADA (achado do drill 2): (1) abra a sessao do orquestrador NA RAIZ do projeto - a descoberta de configuracao do OpenCode caminha da raiz do sistema ate o Location e nao varre subpastas; sessao fora da raiz roda com agentes genericos, sem personas e sem a matriz de permissoes; (2) confirme as personas exigidas registradas no runtime (ver 'Pre-voo de personas' em docs/workflow/GIT_WORKTREES.md); (3) NAO substitua persona por agente generico - registre bloqueio de configuracao (OBSTACLES/checkpoint) e preserve o progresso."
         Write-Output ""
     }
     exit 0

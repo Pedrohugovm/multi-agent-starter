@@ -10,8 +10,13 @@ provedor nao autorizado). Nao toca na arvore principal; alteracoes nao
 commitadas do usuario sao preservadas por nao-toque.
 
 Runbook: docs/workflow/GIT_WORKTREES.md. Exemplos:
-  powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Initialize-Batch.ps1 -BatchId batch-2026-12-05-auth -Tasks login,perfil
-  powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Initialize-Batch.ps1 -BatchId batch-2026-12-05-auth -Tasks login -BaseRef main -WorktreeArea D:\area
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Initialize-Batch.ps1 -BatchId batch-2026-12-05-auth -Tasks login,perfil -ConfirmPersonasAvailable
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Initialize-Batch.ps1 -BatchId batch-2026-12-05-auth -Tasks login -BaseRef main -WorktreeArea D:\area -ConfirmPersonasAvailable
+
+Pre-voo de personas (achado do drill 2): -ConfirmPersonasAvailable e obrigatorio e
+atesta que a sessao do orquestrador esta aberta na raiz do projeto e que as
+personas exigidas estao registradas no runtime (ver secao propria do runbook).
+Substituicao silenciosa de persona por agente generico e PROIBIDA.
 #>
 [CmdletBinding()]
 param(
@@ -19,7 +24,8 @@ param(
     [Parameter(Mandatory = $true)][string[]]$Tasks,
     [string]$BaseRef = 'main',
     [AllowEmptyString()][string]$WorktreeArea,
-    [string[]]$AllowedProviders = @('opencode-go')
+    [string[]]$AllowedProviders = @('opencode-go'),
+    [switch]$ConfirmPersonasAvailable
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,6 +37,17 @@ try {
     $AllowedProviders = @(ConvertTo-KitList -Value $AllowedProviders)
     if ($AllowedProviders.Count -eq 0) { $AllowedProviders = @('opencode-go') }
     Assert-KitTaskSlugs -Tasks $Tasks
+
+    # --- Pre-voo de personas (drill 2): recusa sem atestado explicito ---
+    # A descoberta de configuracao do OpenCode caminha da raiz do sistema de
+    # arquivos ATE o diretorio do Location e nao varre subpastas: sessao aberta
+    # fora da raiz do projeto roda com agentes genericos (permissoes default
+    # permissivas, sem personas e sem a matriz) e responde "Unknown agent" ao
+    # despacho de persona. A substituicao por agente generico com instrucoes no
+    # prompt contorna as fronteiras de permissao do perfil e e PROIBIDA.
+    if (-not $ConfirmPersonasAvailable) {
+        throw "Pre-voo de personas pendente: confirme ANTES que a sessao do orquestrador esta aberta na raiz do projeto e que as personas exigidas estao registradas no runtime (ver 'Pre-voo de personas' em docs/workflow/GIT_WORKTREES.md: opencode api get /api/session/`$env:OPENCODE_SESSION_ID deve responder com a persona orquestradora, nao build/general; e /api/agent?location[directory]=<raiz> deve listar as personas). Nao inicie nem retome um lote sem essa verificacao; substituicao silenciosa de persona por agente generico e PROIBIDA (o perfil carrega as fronteiras de permissao); se a persona estiver indisponivel, preserve o progresso e registre o bloqueio de configuracao (OBSTACLES/checkpoint). Ateste com -ConfirmPersonasAvailable."
+    }
 
     # Descoberta segura da raiz e identidade do repositorio (checkout principal).
     $mainRoot = Resolve-KitMainRoot -ScriptDir $PSScriptRoot
@@ -83,6 +100,14 @@ try {
     $overlaySource = Join-Path $mainRoot '.opencode\opencode.jsonc'
     $overlayModels = Test-KitModelsOverlay -Path $overlaySource -AllowedProviders $AllowedProviders
     Write-Output "Overlay de modelos validado: $($overlayModels.Count) persona(s) mapeadas (provedores autorizados: $($AllowedProviders -join ', '))."
+
+    # --- Baseline da arvore principal (deteccao de alteracoes cruzadas) ---
+    # Registra o estado corrente da arvore principal - inclusive sujeira
+    # pre-existente do usuario - para comparacao futura (Merge-TaskBranch/
+    # Get-BatchStatus/Recover-Batch). Itens pre-existentes NAO contam como
+    # alteracao indevida; o kit nunca descarta nada.
+    $baseline = Save-KitMainBaseline -Area $area -BatchId $BatchId -MainRoot $mainRoot
+    Write-Output "Baseline da arvore principal registrado: $($baseline.Count) alteracao(oes) pre-existente(s) do usuario em $($baseline.Path)."
 
     # --- Base comum: int e todas as tasks no mesmo commit ---
     Invoke-KitGit -RepoDir $mainRoot -GitArgs @('branch', $intBranch, $baseCommit)

@@ -488,6 +488,100 @@ function Get-KitBatchPaths {
 }
 
 # ----------------------------------------------------------------------------
+# Baseline da arvore principal e deteccao de alteracoes cruzadas (drill 2)
+#
+# O drill 2 (batch-2026-12-04-drill2, 2026-12-04/05) comprovou em runtime que
+# NAO existe fronteira tecnica de escrita entre worktrees/arvore principal do
+# MESMO projeto: as sondas de edicao cruzada foram PERMITIDAS sem pedido
+# nativo. Estes auxiliares registram o estado da arvore principal no inicio do
+# lote (baseline) e comparam o estado corrente, para que o kit DETECTE e
+# RECUSE cedo alteracoes inesperadas - preservando-as para revisao humana,
+# sem descartar nada. Sao controles de PROCESSO (detecccao): NAO estabelecem
+# isolamento tecnico de escrita. Alteracoes pre-existentes do usuario sao
+# registradas no baseline e NAO contam como alteracao indevida de agente;
+# arquivos ignorados legitimos (overlays, caches, artefatos de build) nao
+# aparecem no 'git status --porcelain' e nao geram falsos positivos.
+# ----------------------------------------------------------------------------
+
+function Save-KitMainBaseline {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Area,
+        [Parameter(Mandatory = $true)][string]$BatchId,
+        [Parameter(Mandatory = $true)][string]$MainRoot
+    )
+    # Sem @() envolvendo a chamada: Get-KitStatusPorcelain retorna ,@(...) e
+    # @(...) aninharia o array ([[...]] no JSON), corrompendo a contagem.
+    $entries = Get-KitStatusPorcelain -RepoDir $MainRoot
+    $payload = New-Object PSObject -Property @{
+        batchId    = $BatchId
+        mainRoot   = $MainRoot
+        recordedAt = (Get-Date).ToString('o')
+        entries    = @($entries)
+    }
+    $path = Join-Path $Area "$BatchId.main-baseline.json"
+    # A area pode ainda nao existir quando o baseline e registrado (ele precede
+    # a criacao de branches/worktrees): cria-la e inofensivo e idempotente.
+    if (-not (Test-Path -LiteralPath $Area)) {
+        New-Item -ItemType Directory -Path $Area -Force | Out-Null
+    }
+    $payload | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $path -Encoding UTF8
+    return @{ Path = $path; Count = $entries.Count }
+}
+
+function Read-KitMainBaseline {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Area,
+        [Parameter(Mandatory = $true)][string]$BatchId
+    )
+    $path = Join-Path $Area "$BatchId.main-baseline.json"
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    try {
+        $obj = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    }
+    catch {
+        throw "Baseline da arvore principal ilegivel: '$path'. Detalhe: $($_.Exception.Message)"
+    }
+    # Defensivo: achata um nivel de aninhamento caso o baseline tenha sido
+    # gravado por versao anterior com array aninhado ([[...]]).
+    $raw = @($obj.entries)
+    if ($raw.Count -eq 1 -and $raw[0] -is [array]) { $raw = @($raw[0]) }
+    return @{
+        Path       = $path
+        RecordedAt = [string]$obj.recordedAt
+        Entries    = @($raw | Where-Object { $null -ne $_ })
+    }
+}
+
+function Get-KitMainTreeDrift {
+    # Compara o estado corrente da arvore principal com o baseline do lote.
+    # Retorna: BaselinePresent (bool), PreExistingCount (int, -1 sem baseline),
+    # NewEntries (linhas porcelain novas desde o baseline).
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$MainRoot,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Area,
+        [Parameter(Mandatory = $true)][string]$BatchId
+    )
+    $result = New-Object PSObject -Property @{ BaselinePresent = $false; PreExistingCount = -1; NewEntries = @() }
+    if ([string]::IsNullOrWhiteSpace($Area)) { return $result }
+    $baseline = Read-KitMainBaseline -Area $Area -BatchId $BatchId
+    if ($null -eq $baseline) { return $result }
+    $result.BaselinePresent = $true
+    $result.PreExistingCount = @($baseline.Entries).Count
+    # Sem @() envolvendo a chamada: Get-KitStatusPorcelain retorna ,@(...) e
+    # @(...) aninharia o array, fazendo o foreach tratar a lista como um item.
+    $current = Get-KitStatusPorcelain -RepoDir $MainRoot
+    $newEntries = @()
+    foreach ($c in @($current)) {
+        if (@($baseline.Entries) -notcontains $c) { $newEntries += $c }
+    }
+    $result.NewEntries = @($newEntries)
+    return $result
+}
+
+# ----------------------------------------------------------------------------
 # Fatos de um lote, derivados do estado real do Git (somente leitura)
 # ----------------------------------------------------------------------------
 
