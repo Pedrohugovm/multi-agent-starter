@@ -5,17 +5,18 @@ Atualize este documento nos marcos relevantes, antes de interrupções previsív
 ## Identificação
 
 - Etapa: permissões seguras, execução não bloqueante e fila de aprovações (pós-drill).
-- Especificações aprovadas: autorização do usuário de 2026-12-04 (revisão/classificação de permissões, protocolo de bloqueios, investigação de aprovações nativas, fila em OBSTACLES/CHECKPOINT, testes determinísticos, preparação de teste real; alterações em branch própria com integração na main dependendo de aprovação humana).
-- Estado: concluída na branch `feat/2026-12-04-permissoes-bloqueios`; aguardando revisão/merge humano na main.
+- Especificações aprovadas: autorização do usuário de 2026-12-04 (implementação) + revisão humana de 2026-12-04 (rev. 2, oito ajustes) + autorização de integração de 2026-12-04 (merge fast-forward, testes pós-integração, preparação do clone descartável do drill 2).
+- Estado: concluído e **integrado na main por fast-forward** (900de9e → 021f288) em 2026-12-04; 21/21 testes re-executados no estado integrado; clone descartável do drill 2 preparado e validado; aguardando a execução real do drill 2 pelo OpenCode.
 - Atualizado em: 2026-12-04 (fuso -03:00).
 - Responsável atual: orquestrador (OpenCode 2.4.3, GLM-5.3).
 
 ## Branches e worktrees
 
-- Branch-base: main (900de9e, intocada; sem remoto).
-- Branch desta etapa: `feat/2026-12-04-permissoes-bloqueios` (trabalho solo sequencial do orquestrador; sem lote/kit — commits diretos aprovados nativamente).
+- Branch-base: main em `021f288` (integrada por fast-forward em 2026-12-04; sem remoto).
+- Branch da etapa: `feat/2026-12-04-permissoes-bloqueios` — integrada; preservada como histórico local.
+- Clone descartável do drill 2 (fora do repositório, área temporária aprovada): `C:\Users\pedro\AppData\Local\Temp\opencode\drill2-template` — main em eed728e, `origin` removido (nenhum push possível), overlay de modelos replicado e validado (9 personas, sem credenciais; `worktree.directory` próprio: `drill2-template-17c2ca`), probes sintéticos commitados (`drill2-probe-externo.txt`, `tools/batch/DRILL2-PROBE-SINTETICO.txt`, `.opencode/agents/DRILL2-PROBE-SINTETICO.md`) e prompt completo em `DRILL2-PROMPT.md` (não rastreado).
 - Lote anterior preservado (não remover sem autorização específica): `batch-2026-12-03-drill` — branches `int/` e `task/...` e 4 worktrees em `~/opencode-worktrees/multi-agent-start-e6aca6/` (ver `tools/batch/Get-BatchStatus.ps1`).
-- Área de worktrees: `~/opencode-worktrees/multi-agent-start-e6aca6` (overlay local com `worktree.directory`).
+- Área de worktrees do template: `~/opencode-worktrees/multi-agent-start-e6aca6` (overlay local com `worktree.directory`).
 
 ## Progresso
 
@@ -40,7 +41,7 @@ Atualize este documento nos marcos relevantes, antes de interrupções previsív
 
 ## Retomada
 
-- Próxima ação concreta: revisão humana da revisão 2 da branch `feat/2026-12-04-permissoes-bloqueios` e decisão sobre o merge na main; após o merge, executar o teste real recomendado (drill 2 — procedimento na entrega de 2026-12-04) em **repositório descartável** para validar o protocolo preventivo, a recusa de barreiras em runtime e as verificações pendentes.
-- Arquivos/documentos a consultar: `AGENTS.md`, `docs/workflow/GIT_WORKTREES.md`, este checkpoint, `docs/workflow/OBSTACLES.md`, `.opencode/README.md` (matriz), ADR-002.
-- Informações necessárias: aprovação do merge na main e autorização para o drill 2 (condições: clone descartável do template em área temporária; três tarefas sintéticas, incluindo uma dependente de aprovação; arquivos `drill2/`; nenhuma escrita na main real).
-- Ações que ainda exigem autorização humana: merge na main; teste real drill 2; push ou publicação; limpeza do lote `batch-2026-12-03-drill`; avanço para próximas etapas do roadmap (plugin de endurecimento, orquestração multiprocesso Codex, Hermes/Nous Portal, fallback automático).
+- Próxima ação concreta: executar o drill 2 real no clone descartável (`C:\Users\pedro\AppData\Local\Temp\opencode\drill2-template`) — abrir o OpenCode nesse diretório e colar o prompt de `DRILL2-PROMPT.md` (cópia idêntica na entrega de 2026-12-04); duas fases (antes/depois da autorização humana) e quatro tarefas (três simultâneas + `extra` na vaga reaproveitada).
+- Arquivos/documentos a consultar: `AGENTS.md`, `docs/workflow/GIT_WORKTREES.md`, este checkpoint, `docs/workflow/OBSTACLES.md`, `.opencode/README.md` (matriz), ADR-002, `DRILL2-PROMPT.md` no clone.
+- Informações necessárias: execução do drill 2 (prompt completo fornecido); a fase 2 começa somente após autorização humana explícita da operação `APPR-...-01`.
+- Ações que ainda exigem autorização humana: fase 2 do drill 2 (autorização pontual); limpeza do clone descartável e do lote `batch-2026-12-03-drill`; push ou publicação; avanço para próximas etapas do roadmap (plugin de endurecimento, orquestração multiprocesso Codex, Hermes/Nous Portal, fallback automático).
