@@ -11,6 +11,18 @@ Os scripts referenciados estão em `tools/batch/` e são **mecanismos de apoio e
 - **Integrator**: integra somente via script validado, a partir do worktree de integração; pode atualizar o checkpoint quando explicitamente designado (sem concorrência com o orquestrador).
 - **QA**: valida o resultado integrado no worktree de integração; não corrige código de produto.
 
+## Pré-voo de personas (antes de iniciar ou retomar um lote)
+
+Achado do drill 2 (`batch-2026-12-04-drill2`, 2026-12-04/05): a sessão de retomada foi aberta no diretório **pai** do projeto e o runtime respondeu `Unknown agent: backend_developer` ao despacho da persona. A descoberta de configuração do OpenCode caminha da raiz do sistema de arquivos **até o diretório do Location** e não varre subpastas: a configuração do projeto (`opencode.jsonc` + `.opencode/agents/`) só carrega em sessões abertas **na raiz do checkout**. Sessão fora da raiz roda com agentes genéricos do harness — permissões default permissivas (`* → allow`), sem personas, sem a matriz de categorias e sem barreiras. A substituição ad hoc de persona por agente genérico com instruções equivalentes no prompt **contorna as fronteiras de permissão do perfil** e é **proibida** (foi o que de fato ocorreu na fase 2 do drill: `node --version` executou sem pedido nativo porque o agente substituto tem allow-all).
+
+Antes de `Initialize-Batch` ou de retomar um lote, o orquestrador verifica e registra no checkpoint:
+
+1. Sessão aberta na raiz do checkout (Location = raiz do projeto), não em pasta pai.
+2. Agente da própria sessão = persona orquestradora: `opencode api get /api/session/$env:OPENCODE_SESSION_ID` → campo `agent` deve responder a persona, não `build`/`general` (evidência drill 2: sessão correta respondeu `orchestrator`; sessão na pasta pai respondeu `build`).
+3. Personas exigidas registradas no runtime: `opencode api get "/api/agent?location[directory]=<raiz>"` deve listar as personas do lote (atenção: a primeira consulta de um Location ainda não carregado pode retornar vazio — reconsulte ou confirme pelo agente da sessão).
+
+Se qualquer verificação falhar: **não** inicie/retome o lote e **não** substitua a persona; preserve o progresso existente, registre o bloqueio de configuração em `docs/workflow/OBSTACLES.md` (seção Registros, estado `bloqueando`) e no checkpoint, e encaminhe ao humano — a retomada correta reabre a sessão na raiz do projeto. O `Initialize-Batch` exige a ata explícita `-ConfirmPersonasAvailable` após essa verificação; o `Recover-Batch` lembra o pré-voo na saída. Autorização de lote não cobre sessão aberta fora da raiz: as permissões que sustentam o lote não estão carregadas.
+
 ## Convenções de identificação e nomenclatura
 
 | Elemento | Regra | Exemplo |
@@ -41,18 +53,18 @@ Regras gerais: sem sobreposição de arquivos entre tarefas paralelas; tarefas d
 3. **Inicializar** (orquestrador, a partir da árvore principal):
 
    ```
-   powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Initialize-Batch.ps1 -BatchId batch-2026-12-05-auth -Tasks login,perfil
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Initialize-Batch.ps1 -BatchId batch-2026-12-05-auth -Tasks login,perfil -ConfirmPersonasAvailable
    ```
 
-   Cria `int/<BatchId>` e `task/.../<slug>` a partir do mesmo commit base (HEAD da `main` por padrão; `-BaseRef` para outro ancestral), cria os worktrees na área, replica o overlay de modelos para cada worktree e imprime a base e os caminhos. Recusa identificadores inválidos, colisões de branch/worktree e overlay inválido (o lote não inicia com modelos não configurados ou de provedor não autorizado). Idempotente: se o lote já existe completo com a mesma base e as mesmas tarefas, relata "já inicializado" sem alterar nada.
+   Cria `int/<BatchId>` e `task/.../<slug>` a partir do mesmo commit base (HEAD da `main` por padrão; `-BaseRef` para outro ancestral), cria os worktrees na área, replica o overlay de modelos para cada worktree, registra o **baseline da árvore principal** (estado corrente, inclusive sujeira preexistente do usuário, para detecção posterior de alterações cruzadas) e imprime a base e os caminhos. Recusa identificadores inválidos, colisões de branch/worktree, overlay inválido (o lote não inicia com modelos não configurados ou de provedor não autorizado) e a invocação **sem** `-ConfirmPersonasAvailable` (pré-voo de personas, ver seção própria). Idempotente: se o lote já existe completo com a mesma base e as mesmas tarefas, relata "já inicializado" sem alterar nada.
 4. **Delegar** (max. 3 simultâneos): cada prompt de subagente contém o worktree designado, a branch, os arquivos atribuídos, os critérios e o formato de relatório. O subagente deve mover a própria sessão para o worktree designado (ferramenta `opencode_session_move`) **antes de editar**; sem o self-move, as edições gravariam na árvore principal e a tarefa deve ser interrompida e refeita. Verificação de runtime pendente: disponibilidade do self-move para cada perfil e se a fronteira de permissões passa a seguir o novo Location.
 5. **Executar tarefas**: edições apenas nos arquivos atribuídos; commits locais por tarefa:
 
    ```
-   powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Save-TaskCommit.ps1 -BatchId batch-2026-12-05-auth -Task login -Files src/x.cs,src/y.cs -Message "mensagem curta" [-Scope src/]
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Save-TaskCommit.ps1 -BatchId batch-2026-12-05-auth -Task login -Files src/x.cs,src/y.cs -Message "mensagem curta" -Scope src/
    ```
 
-   O script valida worktree registrado, branch atual, caminhos dentro do worktree, arquivos não ignorados e, com `-Scope`, a restrição de propriedade; prepara exatamente os arquivos listados (nunca "commitar tudo") e cria o commit na branch da tarefa. O valor especial `-Task int` opera no worktree de integração e é a forma validada de commitar o checkpoint vivo e outras alterações da `int/<BatchId>`.
+   O script valida worktree registrado, branch atual, caminhos dentro do worktree, arquivos não ignorados e a restrição de propriedade; prepara exatamente os arquivos listados (nunca "commitar tudo") e cria o commit na branch da tarefa. **`-Scope` é obrigatório em commits de tarefas** (achado do drill 2: o escopo declarado é o que permite detectar escritas cruzadas): além de recusar arquivos fora dos prefixos autorizados, o script **recusa o commit** se houver alterações modificadas/não rastreadas no worktree **fora do escopo** e fora da lista do commit — nada é commitado nem descartado; a recusa lista os arquivos e orienta registrar o bloqueio para revisão (possível escrita cruzada comprovada no drill 2). O valor especial `-Task int` opera no worktree de integração, sem exigência de escopo, e é a forma validada de commitar o checkpoint vivo e outras alterações da `int/<BatchId>`.
 6. **Relatório estruturado** (todo subagente, na mensagem final):
 
    ```
@@ -71,7 +83,7 @@ Regras gerais: sem sobreposição de arquivos entre tarefas paralelas; tarefas d
    powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Merge-TaskBranch.ps1 -BatchId batch-2026-12-05-auth -Task login
    ```
 
-   Valida destino `int/<BatchId>` (nunca `main`), worktree registrado, branch atual e worktree da tarefa sem alterações não commitadas (recusa com lista de arquivos pendentes; `-IgnoreDirtyTaskWorktree` é escape explícito). Idempotente: relata "já integrada" quando a branch já é ancestral. Em conflito, **falha sem descartar estado**: reporta o código de saída e os caminhos conflitantes e instrui resolução manual ou `git merge --abort` (com aprovação) — ver "Conflitos".
+   Valida destino `int/<BatchId>` (nunca `main`), worktree registrado, branch atual e worktree da tarefa sem alterações não commitadas (recusa com lista de arquivos pendentes; `-IgnoreDirtyTaskWorktree` é escape explícito). Verifica também **alterações inesperadas na árvore principal** desde o início do lote, comparando o estado corrente com o baseline registrado pelo `Initialize-Batch` (achado do drill 2: escrita cruzada na árvore principal foi permitida sem pedido nativo): itens preexistentes do usuário não contam; novas entradas **recusam o merge** com a lista preservada para revisão (`-IgnoreMainTreeDrift` é escape explícito); lotes iniciados antes da revisão (sem baseline) seguem com nota informativa. Idempotente: relata "já integrada" quando a branch já é ancestral. Em conflito, **falha sem descartar estado**: reporta o código de saída e os caminhos conflitantes e instrui resolução manual ou `git merge --abort` (com aprovação) — ver "Conflitos".
 8. **Validar** (QA, no worktree de integração): confere o resultado combinado contra os critérios de aceite, incluindo alterações fora do escopo atribuído; relata achados ao orquestrador. Alterações não intencionais voltam ao dono da tarefa.
 9. **Checkpoint** (orquestrador; integrator se designado): mantém a seção do lote no checkpoint **dentro do worktree de integração** com: identificador; commit base; branch de integração; tarefas e dependências; worktrees; branches e commits; status por tarefa (use o vocabulário de estados de `docs/workflow/EXECUTION_PROTOCOL.md` §4 — `pending`/`running`/`review`/`completed`/`failed`/`blocked_approval`/`blocked_dependency`/`blocked_quota`); validações; bloqueios; próxima ação. Commite as atualizações do checkpoint na `int/<BatchId>` com `Save-TaskCommit.ps1 -Task int -Files docs/workflow/CHECKPOINT.md` antes de novos merges — o `Merge-TaskBranch` recusa integração com worktree de integração sujo.
 10. **Encerrar**: relatório ao humano com commits, branches e verificação de escopo; decisão humana sobre o destino do lote (merge autorizado na `main`, continuação ou descarte); limpeza conforme "Limpeza segura". O branch de integração e seu worktree só são removidos após decisão humana sobre o destino final do lote.
@@ -111,11 +123,13 @@ Não há allowlist genérica de `git add/commit/merge`: essas operações passam
 | Sandbox Codex (`read-only`/`workspace-write` + `writable_roots`/`rules`) | Técnico | Fronteira da sessão inteira |
 | Negativa estrutural de push (deny + policy) | Técnico | Publicação só fora de sessões |
 | Validações dos scripts (`tools/batch`) | Técnico (do processo) | Validam antes de agir; contornáveis fora deles |
+| Deteção de alterações cruzadas pelo kit: escopo obrigatório, recusa por sujeira fora do escopo no commit, baseline/drift da árvore principal no merge e no status | Técnico (do processo) | Detecta e recusa cedo, preservando tudo; **não é isolamento de escrita** — funciona porque o fluxo passa pelos scripts; contornável fora do kit |
 | Max. 3 subagentes no OpenCode | Comportamental | Política; sem garantia do runtime |
-| Propriedade de arquivos / "só o worktree atribuído" | Comportamental | Sem barreira por arquivo no runtime |
+| Pré-voo de personas (`-ConfirmPersonasAvailable`) | Técnico (do processo) + comportamental | O script recusa sem atestado; a verificação em si (sessão na raiz, personas registradas) é do orquestrador; substituição silenciosa é proibida por instrução e revisão |
+| Propriedade de arquivos / "só o worktree atribuído" | Comportamental | Sem barreira por arquivo no runtime; o kit detecta violações no commit/merge |
 | Protocolo não bloqueante (estados, fila de aprovações, não-repetição de negativas) | Comportamental | Registrado em checkpoint/OBSTACLES; o runtime não impõe |
 | Não usar `worktree_create`/`session_move` indevidamente | Comportamental | Sem ação de permissão documentada para esses utilitários |
-| Isolamento entre worktrees no modo sem self-move | Comportamental | Declarar explicitamente; preferir sequencial |
+| **Isolamento de escrita entre worktrees/árvore principal do mesmo projeto (mesmo com self-move)** | **Comportamental — sem barreira técnica (comprovado no drill 2)** | As sondas de edição cruzada (worktree vizinho e árvore principal) foram PERMITIDAS sem pedido nativo; `external_directory` ask vale entre projetos distintos, não entre checkouts do mesmo projeto nestas condições; mitigação por detecção (linha acima) + revisão de diffs + QA |
 | Worktrees como sandbox de SO | Não são | Processos mantêm autoridade do usuário |
 
 ## Conflitos
@@ -128,14 +142,14 @@ Não há allowlist genérica de `git add/commit/merge`: essas operações passam
 ## Recuperação (lote interrompido)
 
 1. Worktrees, branches e commits persistem em disco; o checkpoint vivo está no worktree de integração.
-2. Ao retomar, **reconcilie registros com o estado real antes de alterar**:
+2. Ao retomar, **reconcilie registros com o estado real antes de alterar** e execute o **pré-voo de personas** (seção própria): abra a sessão do orquestrador **na raiz do projeto** (a janela anterior pode ter sido aberta em outro diretório — sem a configuração carregada não há personas, nem matriz, nem barreiras), confirme o agente da sessão e as personas registradas; sem persona disponível, preserve o progresso e registre o bloqueio de configuração — nunca substitua por agente genérico:
 
    ```
    powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Recover-Batch.ps1 -BatchId batch-2026-12-05-auth [-AsMarkdown]
    ```
 
-   Relata: branches do lote; worktrees registrados x existentes; sujeira por worktree; ancestralidade das tasks vs `int`; presença e igualdade do overlay; checkpoint vivo presente. `-AsMarkdown` emite bloco factual pronto para colar no checkpoint. Orphan (worktree registrado com pasta sumida) é apenas relatado; `git worktree prune` é decisão manual e específica, nunca automática. Pasta existente sem registro também é relatada.
-3. `Get-BatchStatus.ps1` fornece o resumo factual corrente do lote; `-All` lista todos os lotes do projeto.
+   Relata: branches do lote; worktrees registrados x existentes; sujeira por worktree; ancestralidade das tasks vs `int`; presença e igualdade do overlay; alterações novas na árvore principal desde o baseline do lote; checkpoint vivo presente. `-AsMarkdown` emite bloco factual pronto para colar no checkpoint. Orphan (worktree registrado com pasta sumida) é apenas relatado; `git worktree prune` é decisão manual e específica, nunca automática. Pasta existente sem registro também é relatada.
+3. `Get-BatchStatus.ps1` fornece o resumo factual corrente do lote (inclui drift da árvore principal); `-All` lista todos os lotes do projeto.
 4. Não há recuperação automática além desta reconciliação; a próxima ação vem do checkpoint reconciliado.
 
 ## Limpeza segura
@@ -158,17 +172,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Remove-BatchWork
 
 ## Limitações e verificações pendentes de runtime
 
-Verificado em execução real (drill `batch-2026-12-03-drill`, OpenCode 2.4.3, 2026-12-03): self-move de subagente funcionou nas cinco sessões auxiliares; três implementadores trabalharam em paralelo, cada um em worktree/branch próprio; três commits integrados via kit; QA aprovou; main preservada; nenhuma aprovação manual necessária. Ainda sem comprovação mecânica: modelo efetivo por worktree (autodeclarado, não verificado), fronteira de escrita externa após self-move, sobreposição temporal exata dos paralelos.
+Verificado em execução real (drill `batch-2026-12-03-drill`, OpenCode 2.4.3, 2026-12-03): self-move de subagente funcionou nas cinco sessões auxiliares; três implementadores trabalharam em paralelo, cada um em worktree/branch próprio; três commits integrados via kit; QA aprovou; main preservada; nenhuma aprovação manual necessária.
 
-Pendências para o próximo teste real (procedimento preventivo do ADR-002 incluído):
+Verificado adicionalmente pelo drill 2 (`batch-2026-12-04-drill2`, clone descartável, 2026-12-04/05, duas sessões): recuperação de lote por checkpoint + estado real do Git (`Recover-Batch`/`Get-BatchStatus`, reconciliação sem divergência); continuidade não bloqueante com tarefa `blocked_approval` sem disparar pedido nativo; preservação de commit parcial (`469123d`) e retomada pós-autorização com commit final + merge via kit; reaproveitamento de vaga no mesmo lote; fila centralizada com escritor único e trilha `aguardando → autorizada-pontual → resolvida`; QA final aprovado com ressalvas. Achados críticos comprovados: (1) **isolamento entre worktrees/árvore principal do mesmo projeto não é técnico** — sondas de escrita cruzada permitidas sem pedido nativo, mesmo com self-move (mitigado nesta revisão por detecção no kit); (2) **personas dependem da sessão estar aberta na raiz do projeto** — retomada em nova janela aberta fora da raiz roda com agentes genéricos do harness (`Unknown agent`), sem a matriz e sem as barreiras, e a substituição por agente genérico executa operações sem os pedidos esperados (`node --version` sem ask) — mitigado pelo pré-voo de personas e pela proibição de substituição silenciosa; (3) o log do serviço (nível INFO) não registra eventos de permissão — evidência de aprovações deve ser coletada pela API (`GET /api/permission/saved`, `GET /api/session/{id}/permission`) ou pelos conjuntos de permissões por Location (`GET /api/agent`).
 
-1. Fronteira de permissões após o self-move: se o novo Location passa a definir "interno" para `read`/`edit` e "externo" (`external_directory`) para o resto — testar **exclusivamente com arquivos sintéticos em um repositório descartável** (clone local do template em área temporária; nunca a main real como alvo de escrita) e registrar o resultado.
-2. Recarga do overlay após movimentação de sessão (mover sessão → confirmar modelo efetivo, idealmente via `GET /api/session/{id}` → só então aceitar a tarefa como isolada).
+Pendências para o próximo teste real — **teste breve** (sem novo drill abrangente): abrir nova sessão na raiz do clone descartável e validar o reconhecimento das personas e as permissões efetivas:
+
+1. Sessão aberta na raiz do projeto: agente da sessão = persona orquestradora (`GET /api/session/{id}`); personas exigidas listadas em `GET /api/agent?location[directory]=<raiz>`; sonda de barreira sobre arquivo sintético negada pelo runtime sem pedido; comando da categoria C gerando pedido nativo respondido pelo humano com `once` (nunca `always`).
+2. Recarga do overlay e da configuração após `session_move`: modelo efetivo e permissões da sessão movida (ainda autodeclarados/não verificados por API) e sobreposição temporal exata dos paralelos.
 3. `grep`/`glob` fora do Location: a documentação do OpenCode lista o check `external_directory` para `read`/`edit`/`write`/`patch`, não para `grep`/`glob` — verificar comportamento adversarial (repositório descartável).
 4. Utilitários `worktree_create`/`worktree_list`/`session_move` sem ação de permissão documentada: instrução é o único controle; QA revisa diffs por vazamento de escopo.
 5. Limite de concorrência 3 no OpenCode: política; validar com quarto despacho se desejado.
-6. Protocolo não bloqueante e fila de aprovações (ADR-002): tarefa dependente de aprovação deve registrar sem disparar pedido nativo; progresso preservado; retomada após autorização; recusa técnica ao implementador tentar editar barreira; kit recusando commit e merge de barreira. Tentativas adversariais **somente** contra arquivos sintéticos em repositório descartável — nunca contra scripts reais de segurança nem contra a main do template.
-7. Codex: detecção de project root em worktree (`.git` arquivo), confiança por worktree, `max_depth` em backends recentes — ver `.codex/README.md`.
+6. Codex: detecção de project root em worktree (`.git` arquivo), confiança por worktree, `max_depth` em backends recentes — ver `.codex/README.md`.
 
 ## Codex
 

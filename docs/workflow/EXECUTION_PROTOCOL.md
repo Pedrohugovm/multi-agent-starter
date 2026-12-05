@@ -53,6 +53,7 @@ Registre os estados no checkpoint do lote (status por tarefa) e, para bloqueios 
 5. Siga a taxonomia de retentativa (abaixo): transitórios têm retentativa limitada; corrigíveis são corrigidos e reexecutados; negativas explícitas do usuário nunca se repetem; proibições nunca se repetem nem se contornam; aprovações pendentes vão à fila e ao usuário.
 6. Não contorne restrições (`deny`) por via alternativa — nem instrua contorno; operação negada exige decisão humana, não manobra.
 7. Encerre o lote com relatório parcial quando não houver tarefas executáveis: liste concluídas, bloqueadas (com registro), o estado real do Git e a próxima ação.
+8. Bloqueios de configuração (persona indisponível, sessão sem a configuração do projeto): antes de iniciar ou retomar um lote, execute o pré-voo de personas do runbook (`docs/workflow/GIT_WORKTREES.md`) — sessão aberta na raiz do projeto, agente da sessão = persona orquestradora, personas exigidas registradas — e ateste no `Initialize-Batch`. **Nunca substitua silenciosamente uma persona configurada por agente genérico com instruções equivalentes**: o substituto roda com permissões default permissivas, fora da matriz e das barreiras, e executa sem pedidos operações que exigiriam aprovação (comprovado no drill 2). Se a persona estiver indisponível, preserve o progresso, registre o bloqueio em `docs/workflow/OBSTACLES.md` (seção Registros) e no checkpoint, e encaminhe ao humano — a retomada correta reabre a sessão na raiz do projeto.
 
 ### Regras de retentativa (por classe de erro)
 
