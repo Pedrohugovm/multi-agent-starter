@@ -811,6 +811,69 @@ It 'T24 Get-BatchStatus e Recover-Batch relatam drift da arvore principal e pre-
 }
 
 # ----------------------------------------------------------------------------
+# T25 matriz de autonomia operacional (ADR-002 rev. 4)
+# ----------------------------------------------------------------------------
+It 'T25 Matriz de autonomia: allowlists de rotina presentes, destrutivos negados apos os allows, catch-all ask' {
+    $root = $script:TemplateRoot
+    $cfg = ConvertFrom-KitJsonc -Path (Join-Path $root 'opencode.jsonc')
+
+    # Autonomia: git rotineiro, PowerShell de arquivos, pilha de desenvolvimento,
+    # consultas locais ao OpenCode e rede de consulta.
+    $autoGit = @('git add *', 'git commit *', 'git branch *', 'git switch *', 'git checkout *', 'git stash list *')
+    $autoPs = @('Get-ChildItem *', 'Get-Content *', 'Get-Item *', 'Test-Path *', 'Select-String *',
+        'Copy-Item *', 'Move-Item *', 'New-Item *', 'Remove-Item *', 'Rename-Item *',
+        'Measure-Object *', 'Sort-Object *', 'Where-Object *', 'ForEach-Object *',
+        'Compare-Object *', 'Group-Object *', 'Format-Table *', 'Format-List *')
+    $autoDev = @('node *', 'npm *', 'npx *', 'pnpm *', 'yarn *', 'python *', 'pip *', 'pytest *',
+        'ruff *', 'dotnet *', 'cargo *', 'go *', 'deno *', 'bun *', 'make *')
+    $autoOc = @('opencode api *', 'opencode models *', 'opencode stats *')
+    foreach ($r in ($autoGit + $autoPs + $autoDev + $autoOc)) {
+        Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -eq $r -and $_.effect -eq 'allow' }).Count -eq 1) "allow de '$r' ausente"
+    }
+    foreach ($a in @('webfetch', 'websearch')) {
+        Assert-True (@($cfg.permissions | Where-Object { $_.action -eq $a -and $_.resource -eq '*' -and $_.effect -eq 'allow' }).Count -eq 1) "allow de '$a' ausente"
+    }
+
+    # Proibidos sem pedido: destrutivos e mudanca de checkout para a main.
+    $denyGit = @('git clean *', 'git reset --hard *', 'git restore *', 'git checkout -- *',
+        'git stash drop *', 'git stash clear*', 'git branch -D *', 'git switch main*', 'git checkout main*')
+    foreach ($r in $denyGit) {
+        Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -eq $r -and $_.effect -eq 'deny' }).Count -eq 1) "deny de '$r' ausente"
+    }
+
+    # Ordem critica (ultima regra que casa vence): deny DEPOIS do allow amplo.
+    $rules = @($cfg.permissions)
+    $indexOf = {
+        param($action, $resource, $effect)
+        for ($i = 0; $i -lt $rules.Count; $i++) {
+            if ($rules[$i].action -eq $action -and $rules[$i].resource -eq $resource -and $rules[$i].effect -eq $effect) { return $i }
+        }
+        return -1
+    }
+    foreach ($pair in @(@('git checkout *', 'git checkout -- *'), @('git branch *', 'git branch -D *'), @('git switch *', 'git switch main*'))) {
+        $a = & $indexOf 'shell' $pair[0] 'allow'
+        $d = & $indexOf 'shell' $pair[1] 'deny'
+        Assert-True ($a -ge 0 -and $d -gt $a) "deny de '$($pair[1])' deveria vir apos o allow de '$($pair[0])'"
+    }
+
+    # Integracao/worktree direto NAO sao allowlistados: o kit e o caminho autonomo.
+    foreach ($r in @('git merge *', 'git merge', 'git worktree add *', 'git worktree remove *')) {
+        Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -eq $r -and $_.effect -eq 'allow' }).Count -eq 0) "'$r' nao deveria ser allow"
+    }
+
+    # Catch-all e externos continuam ask (nao e allow-all; fora do projeto pede).
+    Assert-True (@($cfg.permissions | Where-Object { $_.action -eq '*' -and $_.resource -eq '*' -and $_.effect -eq 'ask' }).Count -eq 1) 'catch-all ask ausente'
+    Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'external_directory' -and $_.resource -eq '*' -and $_.effect -eq 'ask' }).Count -eq 1) 'external_directory ask ausente'
+
+    # Sintaxe do script de inicializacao (fica em tools\, fora do kit do T15).
+    $start = Join-Path $root 'tools\Start-OpenCode.ps1'
+    Assert-True (Test-Path -LiteralPath $start) 'tools/Start-OpenCode.ps1 ausente'
+    $tokens = $null; $errors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($start, [ref]$tokens, [ref]$errors)
+    Assert-Equal @($errors).Count 0 'erro de sintaxe em Start-OpenCode.ps1'
+}
+
+# ----------------------------------------------------------------------------
 # Resumo
 # ----------------------------------------------------------------------------
 Write-Host ""
