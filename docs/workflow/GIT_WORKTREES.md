@@ -178,7 +178,7 @@ Verificado adicionalmente pelo drill 2 (`batch-2026-12-04-drill2`, clone descart
 
 Pendências para o próximo teste real — **teste breve** (sem novo drill abrangente): abrir nova sessão na raiz do clone descartável e validar o reconhecimento das personas e as permissões efetivas:
 
-1. Sessão aberta na raiz do projeto: agente da sessão = persona orquestradora (`GET /api/session/{id}`); personas exigidas listadas em `GET /api/agent?location[directory]=<raiz>`; sonda de barreira sobre arquivo sintético negada pelo runtime sem pedido; comando da categoria C gerando pedido nativo respondido pelo humano com `once` (nunca `always`).
+1. Sessão aberta na raiz do projeto: agente da sessão = persona orquestradora (`GET /api/session/{id}`); personas exigidas listadas em `GET /api/agent?location[directory]=<raiz>`; sonda de barreira sobre arquivo sintético negada pelo runtime sem pedido; comando da categoria B (residuais em ask) gerando pedido nativo respondido pelo humano com `once` (nunca `always`).
 2. Recarga do overlay e da configuração após `session_move`: modelo efetivo e permissões da sessão movida (ainda autodeclarados/não verificados por API) e sobreposição temporal exata dos paralelos.
 3. `grep`/`glob` fora do Location: a documentação do OpenCode lista o check `external_directory` para `read`/`edit`/`write`/`patch`, não para `grep`/`glob` — verificar comportamento adversarial (repositório descartável).
 4. Utilitários `worktree_create`/`worktree_list`/`session_move` sem ação de permissão documentada: instrução é o único controle; QA revisa diffs por vazamento de escopo.

@@ -4,9 +4,21 @@ Registre apenas problemas que mudaram o plano, exigiram uma alternativa ou depen
 
 ## Fila de aprovações pendentes
 
-Toda operação previsivelmente dependente de autorização humana (categoria "ask" da matriz em `.opencode/README.md`) identificada antes da invocação entra aqui — preferencialmente **sem** disparar o pedido nativo. Use um identificador sequencial por dia (`APPR-AAAA-MM-DD-nn`).
+Toda operação previsivelmente dependente de autorização humana identificada antes da invocação entra aqui — preferencialmente **sem** disparar o pedido nativo. Use um identificador sequencial por dia (`APPR-AAAA-MM-DD-nn`).
 
-### Modelo de registro
+### APPR-2026-12-06-01 — Limpeza de aprovações salvas amplas (pós-merge da matriz de autonomia)
+- Tarefa/persona: orquestrador; etapa autonomia-fallback.
+- Operação exata pretendida: para cada ID listado por `opencode api get "/api/permission/saved?location[directory]=<raiz do projeto>"`, executar `DELETE /api/permission/saved/{id}` das entradas amplas redundantes (`shell: opencode *`, `git add *`, `git commit *`, `git merge *`, `git switch *`, `git worktree *`, `git -C *`, `git branch *`, `git stash list *`, `git status *`, `git diff *`, `git log *`, `npx vitest *`, `Get-Content *`, `Get-ChildItem *`, `Select-String *`, `Test-Path *`, `ForEach-Object *`, `$line.ToCharArray(*`, `webfetch https://github.com*`, `webfetch https://api.github.com*`, `webfetch https://raw.githubusercontent.com*`, `webfetch https://grep.app*`, `webfetch https://opencode.ai*`, `external_directory` para `.config/opencode`, `.hermes/pixel-office`, `opencode-plugins`).
+- Motivo: transferir rotinas para a **configuração versionável** (ADR-002 rev. 4); saved amplas acumuladas localmente não são auditáveis nem portáveis e atravessam todos os checkouts do mesmo repositório (projectID compartilhado).
+- Risco e mitigação: remover antes do merge recriaria o atrito de supervisão — por isso a condição é **após o merge e recarga da configuração**; a matriz versionável cobre as mesmas rotinas (verificação: relatar contagem antes/depois).
+- Diretório/escopo: projectID do repositório (vale para raiz, clone e worktrees).
+- Progresso preservado: nenhuma alteração de trabalho; lista completa salva no log local.
+- Tarefas dependentes: nenhuma (higiene).
+- Próxima ação se aprovada: executar os `DELETE` após recarga da config na TUI; reexecutar `GET /api/permission/saved` para conferência.
+- Próxima ação se recusada: manter as saved e registrar decisão.
+- Estado: aguardando (condicionada ao merge humano da `impl/2026-12-06-autonomia-permissoes-fallback`)
+
+### Modelo de registro (referência)
 
 ```
 ### APPR-AAAA-MM-DD-nn — [resumo da operação]
@@ -43,6 +55,16 @@ Regras:
 - Estado: resolvido / aguardando / bloqueando
 
 ## Registros
+
+### 2026-12-06 SCANNER-EXCEPTION — Scanner de shell do V2.4.3 executa comandos sem pedido
+
+- Sintoma/evidência: `node --version` executou sem pedido nativo com personas e matriz íntegras — na sessão filha da validação final (backend_developer, clone descartável; `created→ran = +5 ms`) e reproduzido na sessão primária do orquestrador na raiz (`+4 ms`); sem erro e sem registro de permissão; a sonda de barreira na MESMA sessão foi negada com `permission.rejected` (deny fiel); webfetch/external_directory na mesma sessão pediram e foram respondidos (ask funciona quando emitido).
+- Causa confirmada ou hipótese: hipótese forte (código V2.4.3 `shell/permissions.ts` + `shell/scan.ts`) — o scanner só gera request `shell` para comandos que decompõe em recursos; comandos não-extraídos executam sem assert. Teste residual: se o pedido de um comando de controle (ex.: `Get-Date`) aparece, a exceção restringe-se ao formato não-extraído; se não aparece, a classe é maior.
+- Tentativas: reprodução 2× com transcript (`time.ran−time.created`); auditoria de saved approvals; `/api/agent?location…` (matriz íntegra); plugin `agent-office-bridge` examinado (somente-observador, eliminado como causa); código-fonte V2.4.3 (`permission.ts`, `policy.ts`, `shell/permissions.ts`, `shell/scan.ts`) — sem log de eventos de permissão disponível (serviço nível INFO não registra; caminho por sessão é SSE).
+- Alternativa ou dependência externa: nenhuma — comportamento do runtime, não configurável pelo projeto.
+- Verificação da alternativa: monitorar releases futuras do OpenCode; reavaliar na migração de versão.
+- Impacto no checkpoint/próxima ação: documentado na matriz canônica (`.opencode/README.md`, seção "Exceção do scanner") e no ADR-002 rev. 4 — a barreira técnica confiável são os `deny`; a categoria B (ask) é barreira de interação sujeita ao scanner; auditoria usa transcript+Git+QA.
+- Estado: resolvido (documentado; comportamento do runtime aceito)
 
 ### 2026-12-01 TEST-2026-12-01 — Explorer bloqueado por política regional do provedor
 

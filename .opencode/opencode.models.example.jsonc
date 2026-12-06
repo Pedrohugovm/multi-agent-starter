@@ -12,6 +12,14 @@
   // disponível na sua conta. Modelos podem estar sujeitos a restrições de
   // hospedagem/região (política de privacidade da organização); valide a
   // disponibilidade de cada modelo no próprio OpenCode antes de depender dele.
+  //
+  // FALLBACK (docs/workflow/MODEL_FALLBACK.md): os modelos abaixo são a
+  // PRIMEIRA escolha de cada persona; a troca para a alternativa autorizada
+  // (mesma persona, mesma franquia Go) acontece por sessão — via /models na
+  // TUI, POST /api/session/{id}/model ou `opencode run --session <id> --model
+  // opencode-go/<alternativa>` — e NÃO por este arquivo. Alternativas Go
+  // sugeridas por persona: glm-5.3 → glm-5.3-flash → gpt-6-luna;
+  // kimi-k3.1-pro → kimi-k3 → glm-5.3; gpt-6-luna → glm-5.3-flash → glm-5.3.
   // Não inclua credenciais nem caminhos pessoais neste arquivo nem no overlay.
   "$schema": "https://opencode.ai/config.jsonc",
   "agents": {
