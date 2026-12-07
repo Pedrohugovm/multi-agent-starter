@@ -883,6 +883,14 @@ It 'T25 Matriz de autonomia: allowlists de rotina presentes, destrutivos negados
         Assert-True ($a -ge 0 -and $d -gt $a) "deny de '$($pair[1])' ausente ou antes do allow de '$($pair[0])'"
     }
 
+    # Retorno a main: deny global para agentes de execucao; o PERFIL do
+    # orquestrador re-permite (procedimento administrativo; o merge em si
+    # segue em ask - aprovacao nativa por operacao). (Revisao 2026-12-07.)
+    $orchProfile = [System.IO.File]::ReadAllText((Join-Path $root '.opencode\agents\orchestrator.md'))
+    foreach ($res in @('git switch main*', 'git checkout main*')) {
+        Assert-True ($orchProfile -match [regex]::Escape('resource: "' + $res + '"')) "perfil do orquestrador sem re-permissao de '$res'"
+    }
+
     # Integracao/worktree direto NAO sao allowlistados: o kit e o caminho autonomo.
     foreach ($r in @('git merge *', 'git merge', 'git worktree add *', 'git worktree remove *')) {
         Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -eq $r -and $_.effect -eq 'allow' }).Count -eq 0) "'$r' nao deveria ser allow"
