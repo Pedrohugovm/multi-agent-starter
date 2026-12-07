@@ -60,7 +60,7 @@ Escolhas de mesma família primeiro (GLM↔GLM-Flash, Kimi↔Kimi) para preserva
 ### Como trocar (mecanismos nativos, sem tocar em config global)
 
 - **Sessão primária (humano, na TUI):** `/models` — aplica à sessão corrente; não reescreve a config.
-- **Sessão qualquer (orquestrador/humano, via API local):** `opencode api POST /api/session/{id}/model` (`switchModel`) — vale para a sessão do orquestrador e para filhos.
+- **Sessão qualquer (orquestrador/humano, via API local):** `opencode api POST /api/session/{id}/model` (`switchModel`) — vale para a sessão do orquestrador e para filhos. **Verificado em runtime (2026-12-07)**. No Windows PowerShell 5.1, passe o corpo com aspas simples externas e `\"` interno (o mangling nativo de aspas descarta aspas duplas cruas e rejeita corpos válidos — verificado: `--data '{\"model\":{\"providerID\":\"opencode-go\",\"id\":\"<modelo>\"}}'`); a resposta de sucesso é vazia — confirme com `opencode api get /api/session/{id}`.
 - **Retomada scriptada:** `opencode run --session <id> --model opencode-go/<alternativa> "Retome a partir do item X do checkpoint"`.
 - **Subagente em nova delegação:** o orquestrador repassa o parâmetro `model` na ferramenta `subagent` somente com pedido explícito do humano; senão troca via API na sessão do filho.
 
@@ -110,4 +110,6 @@ O orquestrador não troca o próprio modelo sozinho (a troca pertence ao cliente
 
 **Implementado e verificado em código/documentação:** regras de franquia (fonte: documentação oficial do Go); dois caminhos de consulta sem scraping (endpoint local verificado ao vivo em 2026-12-06; endpoint público documentado); tabela de alternativas previamente autorizadas; mecanismos nativos de troca por sessão (comprovados pela documentação/OpenAPI e pela API local: `POST /api/session/{id}/model`, `opencode run --model`); instrução explícita do papel autônomo do orquestrador na persona canônica e no perfil do runtime; matriz liberando as consultas e a troca; procedimento de bloqueio recuperável; caminho de retomada humana para a falha do orquestrador.
 
-**Depende de validação em runtime (pendente):** troca real de modelo de uma sessão em operação preservando persona/permissões/progresso (fumaça autorizada pelo mantenedor, com franquia sadia); identificação em runtime de falha regional persistente (`explorer`/`glm-5.3-flash`); comportamento do medidor local sob franquia esgotada. A retentativa nativa transitória (RateLimit/5xx/Transport) é comportamento do OpenCode 2.4.3 verificado em código-fonte, mas ainda não foi observada em operação neste workspace.
+**Depende de validação em runtime (pendente):** identificação em runtime de falha regional persistente (`explorer`/`glm-5.3-flash`); comportamento do medidor local sob franquia esgotada. A retentativa nativa transitória (RateLimit/5xx/Transport) é comportamento do OpenCode 2.4.3 verificado em código-fonte, mas ainda não foi observada em operação neste workspace.
+
+**Validado em runtime (2026-12-07, validação breve):** troca de modelo da sessão de um subagente (`qa`: `gpt-6-luna` → `glm-5.3-flash` → restaurado) preservando persona, sessão, transcript e permissões (sonda de barreira negada com `permission.rejected` sob o modelo alternativo); microtarefa de continuação executada pelo modelo alternativo na mesma sessão; consulta de franquia e toda a validação **sem nenhum pedido nativo**.
