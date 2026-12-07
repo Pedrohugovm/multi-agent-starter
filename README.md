@@ -4,11 +4,11 @@ Estrutura inicial, independente de produto, linguagem, framework e provedor, par
 
 ## Escopo atual
 
-**Disponível:** instruções compartilhadas em `AGENTS.md`, personas canônicas, modelos de funcionalidades e ADRs, documentação de execução e retomada, `.gitignore`, adaptador OpenCode (perfis, comandos e permissões de lote), arquivos de configuração/perfis do Codex (com modos de compatibilidade com worktrees C1/C2), repositório local na branch `main`, decisão ADR-001 e runbook de lotes com branches/worktrees (`docs/workflow/GIT_WORKTREES.md`) e kit PowerShell validado em `tools/batch/` (17/17 testes determinísticos).
+**Disponível:** instruções compartilhadas em `AGENTS.md`, personas canônicas, modelos de funcionalidades e ADRs, documentação de execução e retomada, `.gitignore`, adaptador OpenCode (perfis, comandos e permissões de lote), arquivos de configuração/perfis do Codex (com modos de compatibilidade com worktrees C1/C2), repositório local na branch `main`, decisões ADR-001/ADR-002 e runbook de lotes com branches/worktrees (`docs/workflow/GIT_WORKTREES.md`), kit PowerShell validado em `tools/batch/` (26/26 testes determinísticos), matriz de permissões de **autonomia operacional** (`.opencode/README.md`; rotinas versionáveis, destrutivos e main negados sem pedido), fallback de modelos coordenado pelo orquestrador com consulta de franquias do OpenCode Go (`docs/workflow/MODEL_FALLBACK.md`) e inicialização sempre-na-raiz (`tools/Start-OpenCode.ps1`).
 
-**Política documentada e tecnicamente configurada:** após a aprovação de uma especificação para execução, os agentes operam lotes com branch de integração `int/<lote>` e worktrees temporários por tarefa, usando os scripts validados do kit; a ÁRVORE PRINCIPAL permanece intocada durante lotes; o checkpoint tem escritor único no worktree de integração. Push e publicação são negados estruturalmente em sessões de agente (regra e policy no `opencode.jsonc`); merge na `main` e operações destrutivas exigem autorização humana explícita.
+**Política documentada e tecnicamente configurada:** após a aprovação de uma especificação para execução, os agentes operam o ciclo completo — planejamento, delegação paralela, implementação, testes, commits, integração via kit, QA, correções e relatório — **sem supervisão humana contínua**; a revisão humana acontece no início (escopo) e no fim (entregas). A ÁRVORE PRINCIPAL permanece intocada durante lotes (worktree e branch `int/<lote>` por script validado; o kit recusa merge com drift e barreiras). Push é negado estruturalmente em sessões de agente (regra e policy); operações destrutivas, checkout da main, escrita por shell sobre barreiras e endpoints administrativos são negados ou pedem aprovação; merge na `main` é humano. As permissões do OpenCode são redução de risco em camadas, **não** sandbox de sistema operacional (limitações declaradas na matriz).
 
-**Planejado, ainda não implementado:** fallback automático entre provedores, integração com Hermes e Nous Portal, plugin de endurecimento de isolamento por sessão e orquestração multiprocesso no Codex (modo C2). Orquestração e checkpoints são conduzidos por agente e por instruções; não há execução automática em segundo plano. MegaMemory é opcional e não é requisito para usar este template.
+**Planejado, ainda não implementado:** integração com Hermes e Nous Portal, plugin de endurecimento de isolamento por sessão e orquestração multiprocesso no Codex (modo C2). Orquestração e checkpoints são conduzidos por agente e por instruções; não há execução automática em segundo plano. MegaMemory é opcional e não é requisito para usar este template. O fallback de modelos é **coordenado pelo orquestrador** (não automático de provedor) — ver `docs/workflow/MODEL_FALLBACK.md`.
 
 ## Estrutura
 
@@ -30,6 +30,24 @@ Consulte `docs/README.md` para encontrar apenas a documentação necessária a c
 - Instale separadamente o cliente de desenvolvimento escolhido. Há configurações do Codex e do OpenCode. O OpenCode foi configurado para uso local; o template não fixa provedores, modelos ou credenciais.
 - Nenhuma linguagem, runtime, framework, gerenciador de pacotes ou executor de testes é imposto.
 - MegaMemory é opcional. Sua configuração MCP existente para Codex está desativada por padrão; habilitá-la requer Node.js/npm e acesso ao pacote configurado. O fluxo-base não depende dela.
+
+## Iniciar o OpenCode neste projeto
+
+O comando definitivo para abrir o cliente na raiz correta, a partir de qualquer diretório do terminal:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\Start-OpenCode.ps1
+```
+
+O script resolve a raiz pela própria posição (não pelo diretório atual do terminal), valida que a configuração, os perfis e as personas do template estão presentes, informa o caminho explicitamente ao OpenCode e abre uma **sessão nova**. Para retomar uma sessão deliberadamente:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\Start-OpenCode.ps1 -SessionId ses_xxx
+```
+
+O script valida que a sessão pertence a este projeto antes de reabri-la (recusa sessões de outros diretórios). Nunca abra o OpenCode na pasta pai (`ChatGPT\`): sem a configuração do projeto, o runtime usa agentes genéricos permissivos, fora da matriz e das barreiras (causa raiz comprovada no drill 2 — ver `docs/workflow/GIT_WORKTREES.md`, pré-voo de personas).
+
+Em sessão, o modelo é trocado manualmente com `/models`; o fallback coordenado pelo orquestrador (alternativas autorizadas, franquias ao vivo, bloqueio recuperável) está em `docs/workflow/MODEL_FALLBACK.md`.
 
 ## Fluxo pretendido
 

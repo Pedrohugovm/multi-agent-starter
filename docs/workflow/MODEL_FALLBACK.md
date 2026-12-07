@@ -66,6 +66,18 @@ Escolhas de mesma família primeiro (GLM↔GLM-Flash, Kimi↔Kimi) para preserva
 
 A troca **não altera** agente, perfil nem permissões — a persona permanece; o transcript e o progresso ficam preservados na mesma sessão.
 
+### Papel autônomo do orquestrador (implementado por instrução da persona)
+
+O orquestrador **coordena o fallback sem autorização humana por troca entre modelos permitidos** (persona canônica `docs/agents/orchestrator.md` e perfil `.opencode/agents/orchestrator.md` instruem este papel; a matriz libera as consultas e a troca):
+
+1. **Identificar falha persistente** de modelo em filhos ou na sessão principal: retentativas nativas esgotadas (o runtime tenta ≤10× por conta própria — falha transitória não é motivo de troca), `session.retry.scheduled` recorrente no transcript, falha de resolução "Model unavailable", bloqueio regional.
+2. **Consultar a franquia quando pertinente** (`opencode api get /api/experimental/usage/limits`) — obrigatório quando o sintoma é `rate-limited`: esgotamento da franquia compartilhada **não se resolve trocando de modelo Go**.
+3. **Selecionar a alternativa previamente autorizada** na tabela acima (mesma persona; OpenCode Go na mesma franquia quando a falha é do modelo, modelos free quando a franquia esgotou; nunca modelos pagos adicionais — Extra Usage permanece desligado).
+4. **Aplicar por sessão** (`opencode api POST /api/session/{id}/model`) preservando persona, permissões, sessão e progresso — não recriar a tarefa, não substituir a persona por agente genérico (proibição do pré-voo).
+5. **Sem alternativa**: registrar bloqueio recuperável (fila quando depender de decisão humana; registro com `resetsAt` quando depender de janela de franquia), preservar progresso, liberar a vaga, seguir com tarefas independentes.
+
+A **falha do próprio orquestrador** permanece com retomada humana (abaixo) — ele registra a instrução exata e a âncora do checkpoint antes de encerrar.
+
 ### O que o fallback nunca faz
 
 - Substituir a persona por agente genérico (proibição do pré-voo — o genérico roda com permissões default `* → allow`, fora da matriz).
@@ -93,3 +105,9 @@ O orquestrador não troca o próprio modelo sozinho (a troca pertence ao cliente
 ## Inicialização segura
 
 `tools/Start-OpenCode.ps1` abre o OpenCode sempre na raiz do projeto derivado do template, validando configuração e perfis, com sessão nova por padrão — evita iniciar na pasta pai (onde a configuração não carrega e o runtime usa agentes genéricos permissivos, causa raiz do drill 2).
+
+## Status de implementação
+
+**Implementado e verificado em código/documentação:** regras de franquia (fonte: documentação oficial do Go); dois caminhos de consulta sem scraping (endpoint local verificado ao vivo em 2026-12-06; endpoint público documentado); tabela de alternativas previamente autorizadas; mecanismos nativos de troca por sessão (comprovados pela documentação/OpenAPI e pela API local: `POST /api/session/{id}/model`, `opencode run --model`); instrução explícita do papel autônomo do orquestrador na persona canônica e no perfil do runtime; matriz liberando as consultas e a troca; procedimento de bloqueio recuperável; caminho de retomada humana para a falha do orquestrador.
+
+**Depende de validação em runtime (pendente):** troca real de modelo de uma sessão em operação preservando persona/permissões/progresso (fumaça autorizada pelo mantenedor, com franquia sadia); identificação em runtime de falha regional persistente (`explorer`/`glm-5.3-flash`); comportamento do medidor local sob franquia esgotada. A retentativa nativa transitória (RateLimit/5xx/Transport) é comportamento do OpenCode 2.4.3 verificado em código-fonte, mas ainda não foi observada em operação neste workspace.
