@@ -4,16 +4,16 @@ Atualize este documento nos marcos relevantes, antes de interrupções previsív
 
 ## Identificação
 
-- Etapa: revisão de prioridade — autonomia operacional da matriz de permissões + fallback de modelos e franquias Go.
-- Especificações aprovadas: instrução humana de 2026-12-06 (duas partes): (1) investigação com diagnóstico da inconsistência de permissões, capacidades nativas de fallback e franquias, com proposta; (2) revisão de prioridade prevalecente — autonomia operacional (auditoria de atritos, nova matriz versionável, fallback/franquias/inicialização implementados), trabalho em branch própria, sem push/merge na main, sem novos prompts de IA no OpenCode.
-- Estado: implementação concluída na branch `impl/2026-12-06-autonomia-permissoes-fallback`; aguardando revisão humana e merge; limpeza de aprovações salvas pendente **após** o merge.
-- Atualizado em: 2026-12-06 (fuso -03:00).
+- Etapa: **encerramento da infraestrutura** — autonomia operacional integrada à main; fallback de modelos e franquias implementados; inicialização segura documentada.
+- Especificações aprovadas: instrução humana de 2026-12-06 (autonomia operacional, com auditoria de atritos) e revisão de aprovação de 2026-12-07 (restrições pontuais: `opencode api` limitado a consultas de fallback/recuperação + switchModel; Remove-Item destrutivo e credenciais por cmdlets negados; orquestrador instruído ao fallback autônomo; Start-OpenCode com `-SessionId` validado por Location e caminho explícito; integração por fast-forward autorizada e executada; limpeza de aprovações salvas aplicada).
+- Estado: **concluída** — main em `4063be0` (fast-forward `21e5392..abbb397` + complemento de rotina); 26/26 testes determinísticos (executados após cada ajuste); configuração nova confirmada carregada em runtime (`GET /api/agent/orchestrator?location…`); aprovações salvas deste Location limpas (`GET /api/permission/saved?location…` → vazio; 34 entradas removidas conforme APPR-2026-12-06-01 resolvida). Próxima etapa: produtos reais.
+- Atualizado em: 2026-12-07 (fuso -03:00).
 - Responsável atual: orquestrador (OpenCode 2.4.3, GLM-5.3), sessão aberta na raiz do projeto.
 
 ## Branches e worktrees
 
 - Branch-base: main em `21e5392` (revisão drill 2 integrada por fast-forward; sem remoto; push negado).
-- Branch da etapa: `impl/2026-12-06-autonomia-permissoes-fallback` — commits de barreira (opencode.jsonc, ADR-002 rev. 4, harness T25) por procedimento administrativo (autorização conversacional explícita de 2026-12-06; commits diretos, fora de lote), seguidos de commit documental/ferramentas. Merge na main é humano.
+- **Integrada:** `impl/2026-12-06-autonomia-permissoes-fallback` → main por fast-forward (`21e5392..abbb397`; 5 commits: matriz de autonomia + ADR-002 rev. 4 + T25, runbook de fallback + Start-OpenCode + registros, restrições de `opencode api`/Remove-Item/credenciais + persona instruída, papel autônomo do orquestrador + script com `-SessionId`, retorno à main re-permitido por perfil do orquestrador); complemento pós-merge `4063be0` (rotina `Select-Object *`/`Get-Date *` como substituição adequada antes da limpeza das saved).
 - Lotes preservados (não remover sem autorização específica): `batch-2026-12-03-drill` (worktrees em `~/opencode-worktrees/multi-agent-start-e6aca6/`) e `batch-2026-12-04-drill2` (worktrees em `~/opencode-worktrees/drill2-template-17c2ca/`; int em `5edd97f`; clone descartável preservado em `C:\Users\pedro\AppData\Local\Temp\opencode\drill2-template`).
 - Área de worktrees do template: `~/opencode-worktrees/multi-agent-start-e6aca6` (overlay local com `worktree.directory`).
 
@@ -39,5 +39,6 @@ Atualize este documento nos marcos relevantes, antes de interrupções previsív
 
 ## Retomada
 
-- Próxima ação concreta: revisão humana do resultado (diffs da branch) e **decisão de merge na main** (humano); após o merge: (1) recarregar a configuração na TUI aberta na raiz (`POST /api/location/reload` sem pedidos pendentes) e validar a nova matriz em runtime (sonda B gerando `once`); (2) remover as aprovações salvas amplas (`DELETE /api/permission/saved/{id}` — lista em OBSTACLES) agora redundantes frente à matriz versionável; (3) fumaça do fallback quando autorizado (troca de modelo por sessão com persona intacta).
-- Ações que ainda exigem autorização humana: merge na main; limpeza do clone descartável e dos dois lotes preservados; push/publicação (negado tecnicamente); teste de fumaça do `explorer`/fallback; avanço para projetos reais.
+- Próxima ação concreta: **validação breve de runtime** (prompt preparado na entrega de 2026-12-07; sem novos prompts de IA executados nesta etapa): abrir sessão nova com `tools\Start-OpenCode.ps1`, confirmar operações Git rotineiras sem aprovação, consulta de franquia sem aprovação, delegação às personas corretas, troca de sessão para modelo autorizado preservando a persona, e sonda de barreira (arquivo de infraestrutura negado sem pedido). O teste abrangente de autonomia acontece no primeiro produto real.
+- Depois: desenvolvimento do primeiro produto real (o ciclo completo sem supervisão contínua é o critério de sucesso); a validação de fumaça do `explorer`/fallback entra no fluxo quando pertinente.
+- Ações que ainda exigem autorização humana: limpeza do clone descartável e dos dois lotes preservados; push/publicação (negado tecnicamente); remoção de permissões rotineiras da matriz (sempre com substituição adequada).

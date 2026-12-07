@@ -16,7 +16,7 @@ Toda operação previsivelmente dependente de autorização humana identificada 
 - Tarefas dependentes: nenhuma (higiene).
 - Próxima ação se aprovada: executar os `DELETE` após recarga da config na TUI; reexecutar `GET /api/permission/saved` para conferência.
 - Próxima ação se recusada: manter as saved e registrar decisão.
-- Estado: aguardando (condicionada ao merge humano da `impl/2026-12-06-autonomia-permissoes-fallback`)
+- Estado: **resolvida** (2026-12-07) — condições verificadas: integração fast-forward na main (`21e5392..abbb397`, +complemento `4063be0` com `Select-Object *`/`Get-Date *` como substituição adequada das saved correspondentes), 26/26 testes, e confirmação da config carregada em runtime (`GET /api/agent/orchestrator?location…` exibindo a matriz nova no perfil). Execução: 34 `DELETE /api/permission/saved/{id}` deste Location (approvals de shell/webfetch/external_directory); conferência final `GET /api/permission/saved?location…` → **vazio**. Nenhum outro projeto tocado (filtro por Location).
 
 ### Modelo de registro (referência)
 
