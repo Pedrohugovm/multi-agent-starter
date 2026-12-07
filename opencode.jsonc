@@ -147,10 +147,12 @@
     { "action": "shell", "resource": "Sort-Object *", "effect": "allow" },
     { "action": "shell", "resource": "Where-Object *", "effect": "allow" },
     { "action": "shell", "resource": "ForEach-Object *", "effect": "allow" },
+    { "action": "shell", "resource": "Select-Object *", "effect": "allow" },
     { "action": "shell", "resource": "Compare-Object *", "effect": "allow" },
     { "action": "shell", "resource": "Group-Object *", "effect": "allow" },
     { "action": "shell", "resource": "Format-Table *", "effect": "allow" },
     { "action": "shell", "resource": "Format-List *", "effect": "allow" },
+    { "action": "shell", "resource": "Get-Date *", "effect": "allow" },
     // ------------------------------------------------------------------
     // A7. Pilha de desenvolvimento padrao (NOVO - autonomia): testes, builds,
     // lint, formatacao, gerenciadores de dependencias e runners comuns.

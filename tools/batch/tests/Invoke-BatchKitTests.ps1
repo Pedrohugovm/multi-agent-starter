@@ -823,7 +823,8 @@ It 'T25 Matriz de autonomia: allowlists de rotina presentes, destrutivos negados
     $autoPs = @('Get-ChildItem *', 'Get-Content *', 'Get-Item *', 'Test-Path *', 'Select-String *',
         'Copy-Item *', 'Move-Item *', 'New-Item *', 'Remove-Item *', 'Rename-Item *',
         'Measure-Object *', 'Sort-Object *', 'Where-Object *', 'ForEach-Object *',
-        'Compare-Object *', 'Group-Object *', 'Format-Table *', 'Format-List *')
+        'Select-Object *', 'Compare-Object *', 'Group-Object *', 'Format-Table *',
+        'Format-List *', 'Get-Date *')
     $autoDev = @('node *', 'npm *', 'npx *', 'pnpm *', 'yarn *', 'python *', 'pip *', 'pytest *',
         'ruff *', 'dotnet *', 'cargo *', 'go *', 'deno *', 'bun *', 'make *')
     $autoOc = @('opencode models *', 'opencode stats *')
