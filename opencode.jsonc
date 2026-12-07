@@ -176,11 +176,25 @@
     { "action": "shell", "resource": "bun *", "effect": "allow" },
     { "action": "shell", "resource": "make *", "effect": "allow" },
     // ------------------------------------------------------------------
-    // A8. Consultas locais ao OpenCode (NOVO - autonomia): franquias
-    // (/api/experimental/usage/limits), modelos e estatisticas. Comandos que
-    // alteram estado do servico (service/auth/upgrade) seguem em ask.
+    // A8. Consultas locais ao OpenCode (NOVO - autonomia, RESTRITO):
+    // apenas leituras de fallback/recuperacao (franquias, catalogo de
+    // modelos, sessoes/retomada, personas por Location) e a operacao de
+    // troca de modelo por sessao (switchModel) - o mecanismo do fallback
+    // coordenado. Endpoints administrativos (permissao saved/reply, reload,
+    // credential, config PATCH) e comandos de estado do servico
+    // (opencode service/auth/upgrade) seguem em ask. Formato sem aspas nos
+    // paths sem espaco; formas com aspas duplas tambem casam.
     // ------------------------------------------------------------------
-    { "action": "shell", "resource": "opencode api *", "effect": "allow" },
+    { "action": "shell", "resource": "opencode api get /api/experimental/usage/limits*", "effect": "allow" },
+    { "action": "shell", "resource": "opencode api get \"/api/experimental/usage/limits*", "effect": "allow" },
+    { "action": "shell", "resource": "opencode api get /api/model*", "effect": "allow" },
+    { "action": "shell", "resource": "opencode api get \"/api/model*", "effect": "allow" },
+    { "action": "shell", "resource": "opencode api get /api/session*", "effect": "allow" },
+    { "action": "shell", "resource": "opencode api get \"/api/session*", "effect": "allow" },
+    { "action": "shell", "resource": "opencode api get /api/agent*", "effect": "allow" },
+    { "action": "shell", "resource": "opencode api get \"/api/agent*", "effect": "allow" },
+    { "action": "shell", "resource": "opencode api POST /api/session/*/model*", "effect": "allow" },
+    { "action": "shell", "resource": "opencode api post /api/session/*/model*", "effect": "allow" },
     { "action": "shell", "resource": "opencode models *", "effect": "allow" },
     { "action": "shell", "resource": "opencode stats *", "effect": "allow" },
     // ------------------------------------------------------------------
@@ -203,6 +217,31 @@
     // ------------------------------------------------------------------
     // Publicacao (decisao ADR-001): push negado por regra E por policy.
     { "action": "shell", "resource": "git push *", "effect": "deny" },
+    // Exclusao destrutiva por shell (rev. de aprovacao 2026-12-07): caminhos
+    // ABSOLUTOS com drive e UNC ficam negados (arquivos pessoais/fora do
+    // projeto) - no fluxo por worktrees usa-se caminho RELATIVO ao cwd do
+    // projeto/worktree. -Force (que inclui ocultos e pode remover .git) fica
+    // negado: massas relativas permanecem recuperaveis (Remove-Item * nao
+    // expande ocultos; .git e oculto no Windows; Git recupera rastreados).
+    // LIMITACAO DECLARADA: o scanner do V2.4.3 nao infere caminhos de
+    // argumentos de Remove-Item como diretorios externos - a garantia e o
+    // deny de absolutos + transcript + Git, nao sandbox.
+    { "action": "shell", "resource": "Remove-Item *:\\*", "effect": "deny" },
+    { "action": "shell", "resource": "Remove-Item *-Force*", "effect": "deny" },
+    { "action": "shell", "resource": "Remove-Item *\\\\*", "effect": "deny" },
+    // Credenciais tambem via cmdlets de leitura de shell (rev. de aprovacao
+    // 2026-12-07): os denies de read/edit das ferramentas nativas nao casam
+    // texto de comando; os vetores realistas de leitura ficam negados.
+    // LIMITACAO DECLARADA: outros vetores de shell seguem cobertos apenas por
+    // instrucao + transcript (ver matriz, risco residual).
+    { "action": "shell", "resource": "Get-Content *.env*", "effect": "deny" },
+    { "action": "shell", "resource": "Get-Content *auth.json*", "effect": "deny" },
+    { "action": "shell", "resource": "Get-Content *secret*", "effect": "deny" },
+    { "action": "shell", "resource": "Get-Content *credential*", "effect": "deny" },
+    { "action": "shell", "resource": "Select-String *.env*", "effect": "deny" },
+    { "action": "shell", "resource": "Select-String *auth.json*", "effect": "deny" },
+    { "action": "shell", "resource": "Select-String *secret*", "effect": "deny" },
+    { "action": "shell", "resource": "Select-String *credential*", "effect": "deny" },
     // Git destrutivo (descarte de trabalho nao preservado): negado; use
     // commits parciais, stash (push/list) ou o kit para preservar progresso.
     { "action": "shell", "resource": "git clean *", "effect": "deny" },

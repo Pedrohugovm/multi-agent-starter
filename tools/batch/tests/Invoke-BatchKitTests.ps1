@@ -826,12 +826,29 @@ It 'T25 Matriz de autonomia: allowlists de rotina presentes, destrutivos negados
         'Compare-Object *', 'Group-Object *', 'Format-Table *', 'Format-List *')
     $autoDev = @('node *', 'npm *', 'npx *', 'pnpm *', 'yarn *', 'python *', 'pip *', 'pytest *',
         'ruff *', 'dotnet *', 'cargo *', 'go *', 'deno *', 'bun *', 'make *')
-    $autoOc = @('opencode api *', 'opencode models *', 'opencode stats *')
+    $autoOc = @('opencode models *', 'opencode stats *')
     foreach ($r in ($autoGit + $autoPs + $autoDev + $autoOc)) {
         Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -eq $r -and $_.effect -eq 'allow' }).Count -eq 1) "allow de '$r' ausente"
     }
     foreach ($a in @('webfetch', 'websearch')) {
         Assert-True (@($cfg.permissions | Where-Object { $_.action -eq $a -and $_.resource -eq '*' -and $_.effect -eq 'allow' }).Count -eq 1) "allow de '$a' ausente"
+    }
+
+    # Consultas locais RESTRITAS (revisao de aprovacao 2026-12-07): apenas
+    # leituras de fallback/recuperacao e switchModel - nada de 'opencode api *'.
+    Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -eq 'opencode api *' -and $_.effect -eq 'allow' }).Count -eq 0) "'opencode api *' amplo deveria ser restrito"
+    $apiGet = @(
+        'opencode api get /api/experimental/usage/limits*', 'opencode api get "/api/experimental/usage/limits*',
+        'opencode api get /api/model*', 'opencode api get "/api/model*',
+        'opencode api get /api/session*', 'opencode api get "/api/session*',
+        'opencode api get /api/agent*', 'opencode api get "/api/agent*')
+    foreach ($r in $apiGet) {
+        Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -eq $r -and $_.effect -eq 'allow' }).Count -eq 1) "allow de '$r' ausente"
+    }
+    # O runtime trata texto de comando shell como case-sensitive; o PowerShell
+    # -eq nao. Usar -ceq aqui para validar cada variante (POST/post) isolada.
+    foreach ($r in @('opencode api POST /api/session/*/model*', 'opencode api post /api/session/*/model*')) {
+        Assert-True (@($cfg.permissions | Where-Object { $_.action -ceq 'shell' -and $_.resource -ceq $r -and $_.effect -ceq 'allow' }).Count -eq 1) "allow de switchModel ('$r') ausente"
     }
 
     # Proibidos sem pedido: destrutivos e mudanca de checkout para a main.
@@ -854,6 +871,16 @@ It 'T25 Matriz de autonomia: allowlists de rotina presentes, destrutivos negados
         $a = & $indexOf 'shell' $pair[0] 'allow'
         $d = & $indexOf 'shell' $pair[1] 'deny'
         Assert-True ($a -ge 0 -and $d -gt $a) "deny de '$($pair[1])' deveria vir apos o allow de '$($pair[0])'"
+    }
+
+    # Exclusao destrutiva por shell negada APOS o allow de Remove-Item;
+    # credenciais por cmdlets de leitura negadas (revisao de aprovacao 2026-12-07).
+    foreach ($pair in @(@('Remove-Item *', 'Remove-Item *:\*'), @('Remove-Item *', 'Remove-Item *-Force*'), @('Remove-Item *', 'Remove-Item *\\*'),
+            @('Get-Content *', 'Get-Content *.env*'), @('Get-Content *', 'Get-Content *auth.json*'),
+            @('Select-String *', 'Select-String *.env*'), @('Select-String *', 'Select-String *secret*'))) {
+        $a = & $indexOf 'shell' $pair[0] 'allow'
+        $d = & $indexOf 'shell' $pair[1] 'deny'
+        Assert-True ($a -ge 0 -and $d -gt $a) "deny de '$($pair[1])' ausente ou antes do allow de '$($pair[0])'"
     }
 
     # Integracao/worktree direto NAO sao allowlistados: o kit e o caminho autonomo.
