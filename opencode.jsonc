@@ -178,6 +178,24 @@
     { "action": "shell", "resource": "bun *", "effect": "allow" },
     { "action": "shell", "resource": "make *", "effect": "allow" },
     // ------------------------------------------------------------------
+    // A7b. Docker local (NOVO - devops, autonomia): ambientes de
+    // desenvolvimento/testes locais. Somente operacoes locais e nao
+    // destrutivas em massa; destrutivas/remotas (system prune, rm/rmi,
+    // stop de recursos compartilhados, hosts remotos, cloud/k8s/terraform)
+    // seguem em ask - avaliadas caso a caso (devops decide/registra).
+    // ------------------------------------------------------------------
+    { "action": "shell", "resource": "docker ps*", "effect": "allow" },
+    { "action": "shell", "resource": "docker images*", "effect": "allow" },
+    { "action": "shell", "resource": "docker logs *", "effect": "allow" },
+    { "action": "shell", "resource": "docker build *", "effect": "allow" },
+    { "action": "shell", "resource": "docker exec *", "effect": "allow" },
+    { "action": "shell", "resource": "docker compose up *", "effect": "allow" },
+    { "action": "shell", "resource": "docker compose ps*", "effect": "allow" },
+    { "action": "shell", "resource": "docker compose logs *", "effect": "allow" },
+    { "action": "shell", "resource": "docker compose build *", "effect": "allow" },
+    { "action": "shell", "resource": "docker compose config *", "effect": "allow" },
+    { "action": "shell", "resource": "docker compose down", "effect": "allow" },
+    // ------------------------------------------------------------------
     // A8. Consultas locais ao OpenCode (NOVO - autonomia, RESTRITO):
     // apenas leituras de fallback/recuperacao (franquias, catalogo de
     // modelos, sessoes/retomada, personas por Location) e a operacao de

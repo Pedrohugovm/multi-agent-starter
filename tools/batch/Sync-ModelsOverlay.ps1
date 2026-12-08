@@ -5,7 +5,7 @@ Sync-ModelsOverlay.ps1 - replica e valida o overlay local de modelos nos worktre
 Copia SOMENTE o overlay .opencode/opencode.jsonc (byte a byte, sem credenciais
 ou outros arquivos locais) para os worktrees de um lote (integracao + tarefas,
 por -BatchId) ou para um caminho especifico (-WorktreePath). Antes de copiar,
-valida: sintaxe JSONC; todas as nove personas com modelo (nenhuma cai em modelo
+valida: sintaxe JSONC; todas as onze personas com modelo (nenhuma cai em modelo
 default silenciosamente); provedor autorizado (padrao opencode-go; openrouter
 somente com modelos free e configuracao explicita; OpenCode Zen sempre negado).
 Falha de validacao interrompe a execucao. Nao altera modelos existentes nem

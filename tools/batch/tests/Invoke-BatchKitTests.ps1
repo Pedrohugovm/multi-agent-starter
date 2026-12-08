@@ -29,7 +29,7 @@ $script:FailedCases = @()
 
 $script:OverlayJson = @'
 {
-  // overlay de teste: nove personas, provedor autorizado
+  // overlay de teste: onze personas, provedor autorizado
   "agents": {
     "orchestrator": { "model": "opencode-go/test-orchestrator" },
     "systems_analyst": { "model": "opencode-go/test-analyst" },
@@ -38,6 +38,8 @@ $script:OverlayJson = @'
     "developer": { "model": "opencode-go/test-developer" },
     "backend_developer": { "model": "opencode-go/test-backend" },
     "frontend_developer": { "model": "opencode-go/test-frontend" },
+    "dba": { "model": "opencode-go/test-dba" },
+    "devops": { "model": "opencode-go/test-devops" },
     "qa": { "model": "opencode-go/test-qa" },
     "integrator": { "model": "opencode-go/test-integrator" }
   }
@@ -535,7 +537,7 @@ It 'T15 Sintaxe de todos os scripts do kit validada pelo parser do PowerShell' {
     }
 }
 
-It 'T16 Configuracoes reais do template: JSONC valido, push negado, overlay com 9 personas' {
+It 'T16 Configuracoes reais do template: JSONC valido, push negado, overlay com 11 personas' {
     $root = $script:TemplateRoot
     $cfg = ConvertFrom-KitJsonc -Path (Join-Path $root 'opencode.jsonc')
     Assert-True ($null -ne $cfg.permissions) 'raiz sem permissions'
@@ -547,7 +549,7 @@ It 'T16 Configuracoes reais do template: JSONC valido, push negado, overlay com 
     Assert-Equal @($cfg.policies | Where-Object { $_.resource -eq 'shell:git push *' -and $_.effect -eq 'deny' }).Count 1 'policy de push ausente'
 
     $models = Test-KitModelsOverlay -Path (Join-Path $root '.opencode\opencode.jsonc')
-    Assert-Equal $models.Count 9 'overlay real deveria mapear as nove personas'
+    Assert-Equal $models.Count 11 'overlay real deveria mapear as onze personas'
 
     $null = ConvertFrom-KitJsonc -Path (Join-Path $root '.opencode\opencode.models.example.jsonc')
 }
@@ -645,7 +647,7 @@ It 'T20 Barreiras negadas globalmente na raiz, re-permitidas ao orquestrador e n
 
     # Implementadores e integrator: denies de barreira APOS o allow generico
     # (regras de perfil anexam depois das globais e venceriam a negacao global).
-    foreach ($n in @('developer', 'backend_developer', 'frontend_developer', 'integrator')) {
+    foreach ($n in @('developer', 'backend_developer', 'frontend_developer', 'dba', 'devops', 'integrator')) {
         $t = [System.IO.File]::ReadAllText((Join-Path $root ".opencode\agents\$n.md"))
         $editIdx = $t.IndexOf('action: edit')
         Assert-True ($editIdx -ge 0) "$n sem regra de edicao"
@@ -661,7 +663,7 @@ It 'T20 Barreiras negadas globalmente na raiz, re-permitidas ao orquestrador e n
     }
 
     # Subagentes nao re-permitem question (a negacao global vale para eles).
-    foreach ($n in @('developer', 'backend_developer', 'frontend_developer', 'integrator', 'qa', 'explorer', 'systems_analyst', 'tech_lead')) {
+    foreach ($n in @('developer', 'backend_developer', 'frontend_developer', 'dba', 'devops', 'integrator', 'qa', 'explorer', 'systems_analyst', 'tech_lead')) {
         $t = [System.IO.File]::ReadAllText((Join-Path $root ".opencode\agents\$n.md"))
         Assert-False ($t -match '(?s)action: question.*?effect: allow') "$n nao deveria re-permitir question"
     }
@@ -907,6 +909,75 @@ It 'T25 Matriz de autonomia: allowlists de rotina presentes, destrutivos negados
     $tokens = $null; $errors = $null
     [void][System.Management.Automation.Language.Parser]::ParseFile($start, [ref]$tokens, [ref]$errors)
     Assert-Equal @($errors).Count 0 'erro de sintaxe em Start-OpenCode.ps1'
+}
+
+# ----------------------------------------------------------------------------
+# T26 personas dba e devops em todas as camadas (2026-12-07)
+# ----------------------------------------------------------------------------
+It 'T26 Personas dba/devops: canonicas, perfis nativos, codex, orquestrador, overlay, fallback e kit com onze personas' {
+    $root = $script:TemplateRoot
+
+    # Personas canonicas existem e o indice as lista.
+    foreach ($n in @('dba', 'devops')) {
+        Assert-True (Test-Path (Join-Path $root "docs\agents\$n.md")) "docs/agents/$n.md ausente"
+        $idx = [System.IO.File]::ReadAllText((Join-Path $root 'docs\agents\README.md'))
+        Assert-True ($idx -match "\[$n\]") "indice de personas sem $n"
+    }
+
+    # Perfis nativos OpenCode: subagent deny + edit allow + barreiras deny por perfil.
+    foreach ($n in @('dba', 'devops')) {
+        $t = [System.IO.File]::ReadAllText((Join-Path $root ".opencode\agents\$n.md"))
+        Assert-True ($t -match '(?s)action: subagent.*?effect: deny') "$n sem deny de subagent"
+        $editIdx = $t.IndexOf('action: edit')
+        Assert-True ($editIdx -ge 0) "$n sem regra de edicao"
+        $allowIdx = $t.IndexOf('resource: "*"', $editIdx)
+        Assert-True ($allowIdx -gt $editIdx) "$n sem allow generico de edicao"
+        foreach ($res in @('opencode.jsonc', '.gitignore', '.opencode/agents/*', '.opencode/commands/*', '.opencode/opencode.jsonc', '.opencode/opencode.local.*', '.codex/*', 'tools/batch/*')) {
+            $needle = 'resource: "' + $res + '"'
+            $idx2 = $t.IndexOf($needle)
+            Assert-True ($idx2 -gt $allowIdx) "${n}: deny de '$res' ausente ou antes do allow generico"
+        }
+    }
+
+    # Perfis Codex existem.
+    foreach ($n in @('dba', 'devops')) {
+        Assert-True (Test-Path (Join-Path $root ".codex\agents\$n.toml")) ".codex/agents/$n.toml ausente"
+    }
+
+    # Orquestrador delega as novas personas (allows de subagent).
+    $orch = [System.IO.File]::ReadAllText((Join-Path $root '.opencode\agents\orchestrator.md'))
+    foreach ($n in @('dba', 'devops')) {
+        Assert-True ($orch -match [regex]::Escape("resource: $n") ) "orquestrador sem allow de subagent para $n"
+    }
+
+    # Overlay real e exemplo versionavel cobrem as onze personas.
+    $models = Test-KitModelsOverlay -Path (Join-Path $root '.opencode\opencode.jsonc')
+    Assert-Equal $models.Count 11 'overlay real deveria mapear as onze personas'
+    foreach ($n in @('dba', 'devops')) {
+        Assert-True ($models.ContainsKey($n)) "overlay real sem $n"
+    }
+    $ex = [System.IO.File]::ReadAllText((Join-Path $root '.opencode\opencode.models.example.jsonc'))
+    foreach ($n in @('dba', 'devops')) {
+        Assert-True ($ex -match [regex]::Escape('"' + $n + '"')) "example sem $n"
+    }
+
+    # Matriz de fallback contempla dba e devops.
+    $fb = [System.IO.File]::ReadAllText((Join-Path $root 'docs\workflow\MODEL_FALLBACK.md'))
+    foreach ($n in @('dba', 'devops')) {
+        Assert-True ($fb -match ('\|\s*' + $n + '\s*\|')) "tabela de fallback sem $n"
+    }
+
+    # Docker local liberado para devops; remoto/destrutivo em ask.
+    $cfg = ConvertFrom-KitJsonc -Path (Join-Path $root 'opencode.jsonc')
+    $dockerAllow = @('docker ps*', 'docker images*', 'docker logs *', 'docker build *',
+        'docker exec *', 'docker compose up *', 'docker compose ps*', 'docker compose logs *',
+        'docker compose build *', 'docker compose config *', 'docker compose down')
+    foreach ($r in $dockerAllow) {
+        Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -eq $r -and $_.effect -eq 'allow' }).Count -eq 1) "allow de '$r' ausente"
+    }
+    foreach ($r in @('docker system prune*', 'docker rm *', 'terraform *', 'kubectl *', 'aws *', 'az *', 'gcloud *')) {
+        Assert-True (@($cfg.permissions | Where-Object { $_.action -eq 'shell' -and $_.resource -eq $r -and $_.effect -eq 'allow' }).Count -eq 0) "'$r' nao deveria ser allow (remoto/destrutivo)"
+    }
 }
 
 # ----------------------------------------------------------------------------

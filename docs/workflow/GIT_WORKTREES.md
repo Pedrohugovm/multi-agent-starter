@@ -97,7 +97,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Sync-ModelsOverl
 ```
 
 - Copia byte a byte **somente** o overlay de modelos; nunca credenciais ou outros arquivos locais.
-- Antes de copiar valida: sintaxe JSONC; presença das nove personas com modelo definido (nenhuma persona cai silenciosamente em modelo default); provedor autorizado — padrão `opencode-go`; `openrouter` somente aceito com modelo explicitamente `free`; provedor `opencode` (Zen) sempre negado. Falha de validação interrompe o lote.
+- Antes de copiar valida: sintaxe JSONC; presença das onze personas com modelo definido (nenhuma persona cai silenciosamente em modelo default); provedor autorizado — padrão `opencode-go`; `openrouter` somente aceito com modelo explicitamente `free`; provedor `opencode` (Zen) sempre negado. Falha de validação interrompe o lote.
 - Não altera modelos existentes nem configurações globais; não instala nada.
 - `Initialize-Batch` executa a mesma validação/replicação ao criar cada worktree.
 - **Verificação de runtime pendente**: copiar o arquivo não garante que uma sessão movida para o worktree recarregue o overlay. No próximo teste real, confirme o modelo efetivo após o self-move (ver "Limitações e verificações pendentes").

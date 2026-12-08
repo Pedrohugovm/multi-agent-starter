@@ -24,7 +24,7 @@ Este arquivo descreve o estado inicial esperado ao adotar o template. Substitua 
 
 ## Clientes de desenvolvimento
 
-- [x] Perfis e configuração do Codex cobrindo as nove personas (oito convocáveis; orquestrador representado pela sessão principal — ver `.codex/README.md`) e modos de compatibilidade com worktrees C1/C2 documentados.
+- [x] Perfis e configuração do Codex cobrindo as onze personas (dez convocáveis; orquestrador representado pela sessão principal — ver `.codex/README.md`) e modos de compatibilidade com worktrees C1/C2 documentados.
 - [x] Adaptador de projeto do OpenCode configurado (perfis, comandos e permissões de lote; push negado estruturalmente).
 - [x] Validação inicial de runtime executada no OpenCode 2.4.3 (descoberta, delegação paralela, execução assíncrona e consolidação); validações restantes listadas abaixo.
 - [ ] Outros clientes configurados, se aplicável.

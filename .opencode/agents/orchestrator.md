@@ -28,6 +28,12 @@ permissions:
     resource: qa
     effect: allow
   - action: subagent
+    resource: dba
+    effect: allow
+  - action: subagent
+    resource: devops
+    effect: allow
+  - action: subagent
     resource: integrator
     effect: allow
   - action: question

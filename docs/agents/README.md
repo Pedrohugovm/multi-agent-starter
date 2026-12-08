@@ -11,6 +11,8 @@ Este diretório é a definição canônica e independente de ferramenta para cad
 | [developer](developer.md) | Para implementar trabalho sem necessidade de separar frontend e backend. |
 | [backend_developer](backend_developer.md) | Para tarefas de backend quando esse limite existir no projeto. |
 | [frontend_developer](frontend_developer.md) | Para tarefas de interface/cliente quando esse limite existir no projeto. |
+| [dba](dba.md) | Para modelagem de dados, schemas, migrations versionadas, integridade, desempenho de queries e revisão de alterações de banco. |
+| [devops](devops.md) | Para ambientes locais (Docker/Compose), CI/CD, automação de builds/testes, configuração de aplicações e observabilidade. |
 | [qa](qa.md) | Para revisar comportamento e evidências de validação de forma independente. |
 | [integrator](integrator.md) | Para integrar trabalho isolado e verificar o resultado combinado. |
 

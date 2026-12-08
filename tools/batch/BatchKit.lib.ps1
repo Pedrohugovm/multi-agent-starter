@@ -13,7 +13,7 @@ Set-StrictMode -Version Latest
 
 $script:KitDefaultAgents = @(
     'orchestrator', 'systems_analyst', 'tech_lead', 'explorer', 'developer',
-    'backend_developer', 'frontend_developer', 'qa', 'integrator'
+    'backend_developer', 'frontend_developer', 'dba', 'devops', 'qa', 'integrator'
 )
 
 # ----------------------------------------------------------------------------

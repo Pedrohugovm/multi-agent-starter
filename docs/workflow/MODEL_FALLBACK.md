@@ -52,6 +52,8 @@ Ordem de prioridade (conforme decisão do mantenedor):
 | developer | opencode-go/glm-5.3 | glm-5.3-flash → gpt-6-luna |
 | backend_developer | opencode-go/glm-5.3 | glm-5.3-flash → gpt-6-luna |
 | frontend_developer | opencode-go/kimi-k3.1-pro | kimi-k3 → glm-5.3 |
+| dba | opencode-go/glm-5.3 | glm-5.3-flash → gpt-6-luna |
+| devops | opencode-go/glm-5.3 | glm-5.3-flash → gpt-6-luna |
 | qa | opencode-go/gpt-6-luna | glm-5.3-flash → glm-5.3 |
 | integrator | opencode-go/glm-5.3 | glm-5.3-flash → gpt-6-luna |
 

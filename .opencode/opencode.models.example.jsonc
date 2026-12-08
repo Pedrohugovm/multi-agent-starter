@@ -30,6 +30,8 @@
     "developer": { "model": "PROVIDER/MODEL" },
     "backend_developer": { "model": "PROVIDER/MODEL" },
     "frontend_developer": { "model": "PROVIDER/MODEL" },
+    "dba": { "model": "PROVIDER/MODEL" },
+    "devops": { "model": "PROVIDER/MODEL" },
     "qa": { "model": "PROVIDER/MODEL" },
     "integrator": { "model": "PROVIDER/MODEL" }
   }
