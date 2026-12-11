@@ -19,7 +19,11 @@
   // TUI, POST /api/session/{id}/model ou `opencode run --session <id> --model
   // opencode-go/<alternativa>` — e NÃO por este arquivo. Alternativas Go
   // sugeridas por persona: glm-5.3 → glm-5.3-flash → gpt-6-luna;
-  // kimi-k3.1-pro → kimi-k3 → glm-5.3; gpt-6-luna → glm-5.3-flash → glm-5.3.
+  // kimi-k3.1-pro → kimi-k3 → glm-5.3; gpt-6-luna → glm-5.3-flash → glm-5.3;
+  // deepseek-v4.1-flash → glm-5.3 → glm-5.3-flash → gpt-6-luna (requer
+  // região Global no workspace — ver MODEL_FALLBACK.md).
+  // Para modelos com raciocínio variável (ex.: DeepSeek V4.1 Flash), use
+  // `#max`, `#high` ou `#low` após o identificador: "opencode-go/deepseek-v4.1-flash#max".
   // Não inclua credenciais nem caminhos pessoais neste arquivo nem no overlay.
   "$schema": "https://opencode.ai/config.jsonc",
   "agents": {

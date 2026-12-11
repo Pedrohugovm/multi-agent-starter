@@ -49,8 +49,8 @@ Ordem de prioridade (conforme decisão do mantenedor):
 | systems_analyst | opencode-go/glm-5.3 | glm-5.3-flash → gpt-6-luna |
 | tech_lead | opencode-go/kimi-k3.1-pro | kimi-k3 → glm-5.3 |
 | explorer | opencode-go/glm-5.3-flash | glm-5.3 → gpt-6-luna |
-| developer | opencode-go/glm-5.3 | glm-5.3-flash → gpt-6-luna |
-| backend_developer | opencode-go/glm-5.3 | glm-5.3-flash → gpt-6-luna |
+| developer | opencode-go/deepseek-v4.1-flash#max | glm-5.3 → glm-5.3-flash → gpt-6-luna |
+| backend_developer | opencode-go/deepseek-v4.1-flash#max | glm-5.3 → glm-5.3-flash → gpt-6-luna |
 | frontend_developer | opencode-go/kimi-k3.1-pro | kimi-k3 → glm-5.3 |
 | dba | opencode-go/glm-5.3 | glm-5.3-flash → gpt-6-luna |
 | devops | opencode-go/glm-5.3 | glm-5.3-flash → gpt-6-luna |
@@ -58,6 +58,8 @@ Ordem de prioridade (conforme decisão do mantenedor):
 | integrator | opencode-go/glm-5.3 | glm-5.3-flash → gpt-6-luna |
 
 Escolhas de mesma família primeiro (GLM↔GLM-Flash, Kimi↔Kimi) para preservar estilo/comportamento e reduzir custo de franquia (flash tem ~2,4× mais requisições por janela que o principal).
+
+**Nota sobre DeepSeek V4.1 Flash (`#max`)**: requer a configuração de **região Global** nas configurações de privacidade do workspace OpenCode Console (Settings → Privacy → Regions). O mantenedor habilitou esta opção manualmente em 2026-12-11; sem ela, o modelo é bloqueado na origem pela política regional. A escolha deste modelo é **opcional e substituível** — os fallbacks listados (GLM-5.3, GLM-5.3 Flash, GPT-6 Luna) operam em qualquer região padrão. A variante `#max` define esforço de raciocínio máximo (`reasoningEffort: "max"`), preservada nas trocas de sessão via `Model.Ref`.
 
 ### Como trocar (mecanismos nativos, sem tocar em config global)
 
