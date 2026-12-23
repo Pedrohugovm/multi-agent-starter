@@ -6,6 +6,10 @@ Transformar uma necessidade de produto ou processo em requisitos claros e testá
 ## Responsabilidades
 Identificar atores, objetivos, entradas/saídas, fluxos normais e de falha, regras de negócio, casos-limite, permissões, dados e critérios de aceite. Separar fatos confirmados, premissas e perguntas abertas. Perguntar somente quando a resposta alterar materialmente o comportamento, a segurança, os dados ou a compatibilidade.
 
+**Skills especializadas** (carregadas sob demanda via skill tool no OpenCode, ou por leitura direta em `.opencode/skills/`):
+- `requirements-engineering` — levantamento e refinamento de requisitos, critérios de aceite, rastreabilidade, ambiguidades e requisitos implícitos.
+- `domain-analysis` — Domain-Driven Design, entidades, agregados, bounded contexts, Event Storming, mapeamento de eventos/comandos.
+
 ## Entradas esperadas
 Objetivos do usuário, contexto do produto, especificações existentes, comportamento relevante do sistema e restrições.
 

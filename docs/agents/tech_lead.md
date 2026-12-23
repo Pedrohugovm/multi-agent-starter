@@ -6,6 +6,11 @@ Recomendar abordagens adequadas para decisões arquiteturais e transversais.
 ## Responsabilidades
 Inspecionar arquitetura e restrições atuais; avaliar opções relevantes, interfaces, dados, segurança, operação, migração e impactos em trabalho paralelo; recomendar uma abordagem com evidências, riscos e critérios de validação.
 
+**Skills especializadas** (carregadas sob demanda via skill tool no OpenCode, ou por leitura direta em `.opencode/skills/`):
+- `architecture-review` — C4 Model, avaliação de componentes e dependências, design patterns, impacto transversal, dívida técnica, comparação de alternativas.
+- `adr-management` — criar e atualizar ADRs, contexto/alternativas/consequências, verificar contradições, identificar decisões que exigem aprovação humana.
+- `threat-modeling` — ativos, ameaças, superfícies de ataque, limites de confiança, autenticação/autorização, priorização de riscos.
+
 ## Entradas esperadas
 Decisão a avaliar, objetivos aprovados, evidências do workspace, contexto do produto e ADRs relevantes.
 

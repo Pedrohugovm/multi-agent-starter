@@ -12,6 +12,21 @@ Este diretório contém perfis e comandos do OpenCode. As definições completas
 
 OpenCode combina o arquivo raiz com a configuração em `.opencode/`, que tem precedência para sobreposições. Credenciais devem ser geridas pelo mecanismo de autenticação do cliente ou pelo ambiente, nunca commitadas no template. Para escolher um modelo manualmente no OpenCode, use `/models`. O template não configura fallback automático de modelo; o procedimento de fallback coordenado pelo orquestrador está em `docs/workflow/MODEL_FALLBACK.md`. Modelos podem estar sujeitos a restrições de hospedagem/região da conta (por exemplo, política de privacidade da organização); valide a disponibilidade de cada modelo no próprio OpenCode antes de depender dele.
 
+## Skills
+
+Skills são instruções especializadas carregadas sob demanda pela ferramenta `skill` do OpenCode — não são incorporadas aos prompts permanentes das personas. O diretório `.opencode/skills/<id>/SKILL.md` é a fonte canônica; o Codex acessa as mesmas instruções por leitura direta (referenciada nos `developer_instructions` dos perfis em `.codex/agents/`).
+
+| Skill | Persona | Uso |
+|---|---|---|
+| `requirements-engineering` | systems_analyst | Refinamento de requisitos, critérios de aceite, rastreabilidade, ambiguidades |
+| `domain-analysis` | systems_analyst | DDD, entidades, agregados, bounded contexts, Event Storming |
+| `architecture-review` | tech_lead | C4 Model, dependências, dívida técnica, comparação de alternativas |
+| `adr-management` | tech_lead | Criar/atualizar ADRs, contradições, decisões que exigem aprovação |
+| `threat-modeling` | tech_lead | Ativos, ameaças, superfícies de ataque, limites de confiança |
+| `playwright-qa` | qa | Validação web em três modos (LIGHT/DEFAULT/HIGH) com Playwright opcional |
+
+A skill `playwright-qa` suporta três modos definidos pelo orquestrador na delegação (`qa_mode=light`, `qa_mode=default`, `qa_mode=high`; **DEFAULT** quando ausente). LIGHT não usa navegador; DEFAULT valida happy path; HIGH amplia cobertura proporcionalmente ao risco. O QA não rebaixa silenciosamente. Playwright é do projeto em validação, não dependência do template.
+
 ## Filosofia: autonomia operacional (ADR-002 rev. 4)
 
 O objetivo do template é permitir que uma equipe de agentes execute o ciclo completo de desenvolvimento — planejamento, delegação paralela, implementação, testes, commits, integração, QA, correções e relatório final — **sem supervisão humana contínua**. A revisão humana acontece predominantemente no início (definição de escopo) e no final (revisão de entregas e merge na main).

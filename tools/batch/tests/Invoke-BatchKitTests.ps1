@@ -981,6 +981,147 @@ It 'T26 Personas dba/devops: canonicas, perfis nativos, codex, orquestrador, ove
 }
 
 # ----------------------------------------------------------------------------
+# T27 skills: existencia, frontmatter, descoberta e associacao as personas
+# ----------------------------------------------------------------------------
+It 'T27 Skills: seis SKILL.md existentes com frontmatter valido; personas e Codex referenciam; onze personas preservadas' {
+    $root = $script:TemplateRoot
+
+    # 1. Existencia das seis skills com frontmatter (name + description).
+    $skills = @(
+        @{ id = 'requirements-engineering'; persona = 'systems_analyst' },
+        @{ id = 'domain-analysis';          persona = 'systems_analyst' },
+        @{ id = 'architecture-review';      persona = 'tech_lead' },
+        @{ id = 'adr-management';           persona = 'tech_lead' },
+        @{ id = 'threat-modeling';          persona = 'tech_lead' },
+        @{ id = 'playwright-qa';            persona = 'qa' }
+    )
+    foreach ($s in $skills) {
+        $p = Join-Path $root ".opencode\skills\$($s.id)\SKILL.md"
+        Assert-True (Test-Path -LiteralPath $p) "skill $($s.id) ausente em .opencode/skills/"
+        $t = [System.IO.File]::ReadAllText($p)
+        Assert-True ($t -match '(?s)^---.*?name:\s*.+') "skill $($s.id) sem frontmatter name"
+        Assert-True ($t -match '(?s)^---.*?description:\s*.+') "skill $($s.id) sem frontmatter description"
+    }
+
+    # 2. Personas canonicas referenciam as skills.
+    $saDoc = [System.IO.File]::ReadAllText((Join-Path $root 'docs\agents\systems_analyst.md'))
+    Assert-True ($saDoc -match 'requirements-engineering') 'systems_analyst canônica sem referencia a requirements-engineering'
+    Assert-True ($saDoc -match 'domain-analysis') 'systems_analyst canônica sem referencia a domain-analysis'
+    $tlDoc = [System.IO.File]::ReadAllText((Join-Path $root 'docs\agents\tech_lead.md'))
+    foreach ($sk in @('architecture-review', 'adr-management', 'threat-modeling')) {
+        Assert-True ($tlDoc -match $sk) "tech_lead canônica sem referencia a $sk"
+    }
+    $qaDoc = [System.IO.File]::ReadAllText((Join-Path $root 'docs\agents\qa.md'))
+    Assert-True ($qaDoc -match 'playwright-qa') 'qa canônica sem referencia a playwright-qa'
+    Assert-True ($qaDoc -match 'LIGHT') 'qa canônica sem modo LIGHT'
+    Assert-True ($qaDoc -match 'DEFAULT') 'qa canônica sem modo DEFAULT'
+    Assert-True ($qaDoc -match 'HIGH') 'qa canônica sem modo HIGH'
+
+    # 3. Perfis OpenCode referenciam as skills no system prompt.
+    $saProfile = [System.IO.File]::ReadAllText((Join-Path $root '.opencode\agents\systems_analyst.md'))
+    Assert-True ($saProfile -match 'requirements-engineering') 'perfil OpenCode systems_analyst sem skill'
+    Assert-True ($saProfile -match 'domain-analysis') 'perfil OpenCode systems_analyst sem domain-analysis'
+    $tlProfile = [System.IO.File]::ReadAllText((Join-Path $root '.opencode\agents\tech_lead.md'))
+    foreach ($sk in @('architecture-review', 'adr-management', 'threat-modeling')) {
+        Assert-True ($tlProfile -match $sk) "perfil OpenCode tech_lead sem $sk"
+    }
+    $qaProfile = [System.IO.File]::ReadAllText((Join-Path $root '.opencode\agents\qa.md'))
+    Assert-True ($qaProfile -match 'playwright-qa') 'perfil OpenCode qa sem playwright-qa'
+
+    # 4. Perfis Codex referenciam as skills.
+    $saCodex = [System.IO.File]::ReadAllText((Join-Path $root '.codex\agents\systems_analyst.toml'))
+    Assert-True ($saCodex -match 'requirements-engineering') 'Codex systems_analyst sem skill'
+    $tlCodex = [System.IO.File]::ReadAllText((Join-Path $root '.codex\agents\tech_lead.toml'))
+    foreach ($sk in @('architecture-review', 'adr-management', 'threat-modeling')) {
+        Assert-True ($tlCodex -match $sk) "Codex tech_lead sem $sk"
+    }
+    $qaCodex = [System.IO.File]::ReadAllText((Join-Path $root '.codex\agents\qa.toml'))
+    Assert-True ($qaCodex -match 'playwright-qa') 'Codex qa sem playwright-qa'
+
+    # 5. Comando review menciona qa_mode.
+    $review = [System.IO.File]::ReadAllText((Join-Path $root '.opencode\commands\review.md'))
+    Assert-True ($review -match 'qa_mode') 'comando review sem qa_mode'
+    Assert-True ($review -match 'playwright-qa') 'comando review sem playwright-qa'
+
+    # 6. Orquestrador menciona qa_mode na delegacao de QA.
+    $orchProfile = [System.IO.File]::ReadAllText((Join-Path $root '.opencode\agents\orchestrator.md'))
+    Assert-True ($orchProfile -match 'qa_mode') 'perfil orquestrador sem qa_mode na delegacao de QA'
+
+    # 7. Nenhuma persona nova: exatamente 11 perfis OpenCode.
+    $agentFiles = @(Get-ChildItem (Join-Path $root '.opencode\agents') -Filter '*.md' -File)
+    Assert-Equal $agentFiles.Count 11 'deveriam existir exatamente 11 perfis (nenhuma persona nova)'
+
+    # 8. Overlay continua com 11 personas (preservado).
+    $models = Test-KitModelsOverlay -Path (Join-Path $root '.opencode\opencode.jsonc')
+    Assert-Equal $models.Count 11 'overlay deveria manter 11 personas'
+}
+
+# ----------------------------------------------------------------------------
+# T28 playwright-qa: modos, governanca, controle de consumo e relatorio
+# ----------------------------------------------------------------------------
+It 'T28 Playwright QA: tres modos com DEFAULT padrao, sem rebaixamento, deteccao de Playwright, relatorio obrigatorio e controle de consumo' {
+    $root = $script:TemplateRoot
+    $skill = [System.IO.File]::ReadAllText((Join-Path $root '.opencode\skills\playwright-qa\SKILL.md'))
+
+    # Tres modos definidos.
+    Assert-True ($skill -match '\*\*LIGHT\*\*') 'skill playwright-qa sem modo LIGHT'
+    Assert-True ($skill -match '\*\*DEFAULT\*\*') 'skill playwright-qa sem modo DEFAULT'
+    Assert-True ($skill -match '\*\*HIGH\*\*') 'skill playwright-qa sem modo HIGH'
+
+    # DEFAULT como padrao quando nao especificado.
+    Assert-True ($skill -match 'DEFAULT is used when no mode is specified') 'DEFAULT nao e o padrao'
+    Assert-True ($skill -match 'qa_mode=light') 'sintaxe qa_mode=light ausente'
+    Assert-True ($skill -match 'qa_mode=default') 'sintaxe qa_mode=default ausente'
+    Assert-True ($skill -match 'qa_mode=high') 'sintaxe qa_mode=high ausente'
+
+    # Precedencia do modo explicito do usuario.
+    Assert-True ($skill -match 'precedence') 'precedencia do modo do usuario ausente'
+
+    # Proibicao de rebaixamento silencioso.
+    Assert-True ($skill -match 'cannot silently downgrade') 'rebaixamento silencioso nao proibido'
+
+    # Recomendacao de elevacao (HIGH) com justificativa.
+    Assert-True ($skill -match 'can recommend upgrading') 'QA sem capacidade de recomendar elevacao'
+    Assert-True ($skill -match 'orchestrator can recommend HIGH') 'orquestrador sem capacidade de recomendar HIGH'
+
+    # LIGHT: sem Playwright.
+    Assert-True ($skill -match 'LIGHT.*never invoke Playwright') 'LIGHT deveria proibir Playwright'
+    Assert-True ($skill -match 'not validated in a browser') 'LIGHT deveria declarar ausencia de validacao no navegador'
+
+    # DEFAULT: happy path (fluxos principais).
+    Assert-True ($skill -match 'happy path') 'DEFAULT deveria focar em happy path'
+    Assert-True ($skill -match 'main flows') 'DEFAULT deveria limitar a fluxos principais'
+
+    # HIGH: cobertura aprofundada mas proporcional.
+    Assert-True ($skill -match 'comprehensive') 'HIGH deveria ser comprehensivo'
+    Assert-True ($skill -match 'proportional') 'HIGH deveria ser proporcional ao risco'
+
+    # Deteccao de Playwright.
+    Assert-True ($skill -match 'Detection') 'secao de deteccao de Playwright ausente'
+    Assert-True ($skill -match 'npx playwright --version') 'deteccao via npx ausente'
+    Assert-True ($skill -match 'not configured') 'tratamento de Playwright ausente'
+    Assert-True ($skill -match 'not modify package.json') 'proibicao de modificar package.json ausente'
+    Assert-True ($skill -match 'not install') 'proibicao de instalar sem verificar ausente'
+
+    # Controle de consumo.
+    Assert-True ($skill -match 'Limit recovery attempts') 'limite de tentativas ausente'
+    Assert-True ($skill -match 'structural blocker') 'interrupcao por bloqueio estrutural ausente'
+    Assert-True ($skill -match 'not executed') 'registro de testes nao executados ausente'
+
+    # Relatorio obrigatorio.
+    Assert-True ($skill -match 'Mandatory Report') 'relatorio obrigatorio ausente'
+    Assert-True ($skill -match 'Mode used') 'relatorio sem campo mode'
+    Assert-True ($skill -match 'Selection reason') 'relatorio sem campo selection reason'
+    Assert-True ($skill -match 'Change validated') 'relatorio sem campo scope'
+    Assert-True ($skill -match 'Executed') 'relatorio sem campo tests executed'
+    Assert-True ($skill -match 'Flows tested') 'relatorio sem campo playwright flows'
+    Assert-True ($skill -match 'Findings') 'relatorio sem campo findings'
+    Assert-True ($skill -match 'Risks') 'relatorio sem campo risks'
+    Assert-True ($skill -match 'Approved.*Approved with reservations.*Rejected') 'relatorio sem conclusao tri-estado'
+    Assert-True ($skill -match 'Never.*claim the UI was validated') 'proibicao de afirmar validacao inexistente'
+}
+
+# ----------------------------------------------------------------------------
 # Resumo
 # ----------------------------------------------------------------------------
 Write-Host ""
