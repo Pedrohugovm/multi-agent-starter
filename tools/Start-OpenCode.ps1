@@ -4,7 +4,7 @@ Start-OpenCode.ps1 - abre o OpenCode SEMPRE na raiz do projeto derivado do
 template, com o caminho informado explicitamente ao cliente.
 
 - Resolve a raiz pela POSICAO DESTE SCRIPT (tools\), nao pelo CWD do terminal:
-  funciona chamado de qualquer pasta (inclusive da pasta pai ChatGPT\) e passa
+  funciona chamado de qualquer pasta (inclusive da pasta pai do projeto) e passa
   o caminho explicitamente ao OpenCode (`opencode <raiz>`).
 - Valida que a raiz contem a configuracao e os perfis do template antes de
   abrir (opencode.jsonc, perfis em .opencode\agents\, personas canonicas em
@@ -50,7 +50,7 @@ $required = @(
 )
 foreach ($rel in $required) {
     if (-not (Test-Path -LiteralPath (Join-Path $Root $rel))) {
-        throw "Raiz invalida ('$Root'): falta '$rel'. Este script abre apenas projetos derivados do template - ele evita iniciar o OpenCode na pasta pai (ex.: ChatGPT\) ou em pastas sem a configuracao do projeto."
+        throw "Raiz invalida ('$Root'): falta '$rel'. Este script abre apenas projetos derivados do template - ele evita iniciar o OpenCode na pasta pai do checkout ou em pastas sem a configuracao do projeto."
     }
 }
 

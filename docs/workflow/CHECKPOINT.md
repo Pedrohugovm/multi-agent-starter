@@ -15,8 +15,8 @@ Atualize este documento nos marcos relevantes, antes de interrupções previsív
 - Branch-base: main em `21e5392` (revisão drill 2 integrada por fast-forward; sem remoto; push negado).
 - **Integrada:** `impl/2026-12-06-autonomia-permissoes-fallback` → main por fast-forward (`21e5392..abbb397`; 5 commits: matriz de autonomia + ADR-002 rev. 4 + T25, runbook de fallback + Start-OpenCode + registros, restrições de `opencode api`/Remove-Item/credenciais + persona instruída, papel autônomo do orquestrador + script com `-SessionId`, retorno à main re-permitido por perfil do orquestrador); complemento pós-merge `4063be0` (rotina `Select-Object *`/`Get-Date *` como substituição adequada antes da limpeza das saved).
 - **Pendente de merge humano:** `impl/2026-12-23-skills-qa-playwright` = main `6085a8d` + commit `31f5794` (seis skills especializadas + qa_mode, 29/29 testes); manutenção de modelos/fallback de 2026-12-23 como diff não commitado neste branch (overlay local e registro local fora do Git — ver Progresso).
-- Lotes preservados (não remover sem autorização específica): `batch-2026-12-03-drill` (worktrees em `~/opencode-worktrees/multi-agent-start-e6aca6/`) e `batch-2026-12-04-drill2` (worktrees em `~/opencode-worktrees/drill2-template-17c2ca/`; int em `5edd97f`; clone descartável preservado em `C:\Users\pedro\AppData\Local\Temp\opencode\drill2-template`).
-- Área de worktrees do template: `~/opencode-worktrees/multi-agent-start-e6aca6` (overlay local com `worktree.directory`).
+- Lotes preservados (não remover sem autorização específica): `batch-2026-12-03-drill` e `batch-2026-12-04-drill2` (branches de integração preservadas no histórico; worktrees nas áreas locais por checkout e clone de validação descartável mantidos fora dos arquivos versionados — detalhes no registro local ignorado pelo Git).
+- Área de worktrees: definida no overlay local por `worktree.directory`, seguindo a convenção `$HOME/opencode-worktrees/<slug-da-pasta>-<6 hex do SHA-256 do caminho do checkout>` (ADR-001 e `docs/workflow/GIT_WORKTREES.md`); o valor específico de cada checkout fica fora dos arquivos versionados.
 
 ## Progresso
 

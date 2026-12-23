@@ -5,7 +5,7 @@ Este diretório contém a configuração do Codex como adaptador do template. As
 ## Cobertura das personas
 
 - **Orquestrador:** representado pela sessão principal do Codex, que assume a persona `docs/agents/orchestrator.md` por meio de `AGENTS.md`. O Codex não possui equivalente ao `default_agent` do OpenCode; não existe `agents/orchestrator.toml` porque um orquestrador convocável como subagente contradiz a política de delegação (somente o orquestrador convoca).
-- **Oito personas convocáveis** em `agents/*.toml`: `systems_analyst`, `tech_lead`, `explorer`, `developer`, `backend_developer`, `frontend_developer`, `qa` e `integrator`.
+- **Dez personas convocáveis** em `agents/*.toml`: `systems_analyst`, `tech_lead`, `explorer`, `developer`, `backend_developer`, `frontend_developer`, `dba`, `devops`, `qa` e `integrator`.
 
 ## Formato dos agentes
 
