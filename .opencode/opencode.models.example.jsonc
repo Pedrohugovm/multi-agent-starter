@@ -1,5 +1,5 @@
 {
-  // Exemplo versionável do overlay local de modelos do OpenCode.
+  // Exemplo versionável do overlay local do OpenCode.
   // NÃO é carregado automaticamente: o OpenCode lê apenas `opencode.jsonc`
   // (raiz do projeto e `.opencode/`).
   //
@@ -24,8 +24,34 @@
   // região Global no workspace — ver MODEL_FALLBACK.md).
   // Para modelos com raciocínio variável (ex.: DeepSeek V4.1 Flash), use
   // `#max`, `#high` ou `#low` após o identificador: "opencode-go/deepseek-v4.1-flash#max".
+  //
+  // "model" na raiz é o modelo padrão de sessões/comandos sem agente
+  // específico. "provider" configura provedores por referência de variável
+  // de ambiente ({env:...}) — nunca chaves reais em arquivos. Um provedor
+  // externo além da assinatura principal (ex.: google) é OPCIONAL e serve
+  // exclusivamente de contingência para indisponibilidade, rate limit ou
+  // bloqueio regional: NÃO gera consumo automático sem acionamento
+  // explícito ou falha constatada do modelo principal
+  // (docs/workflow/MODEL_FALLBACK.md).
+  //
+  // "worktree.directory" segue a convenção versionável
+  // $HOME/opencode-worktrees/<slug-da-pasta>-<6 hex do SHA-256 do caminho do
+  // checkout> (docs/workflow/GIT_WORKTREES.md, ADR-001); o valor abaixo é um
+  // placeholder genérico — sem caminhos locais nem dados privados.
+  //
   // Não inclua credenciais nem caminhos pessoais neste arquivo nem no overlay.
   "$schema": "https://opencode.ai/config.jsonc",
+  "model": "PROVIDER/MODEL",
+  "provider": {
+    "google": {
+      "options": {
+        "apiKey": "{env:GEMINI_API_KEY}"
+      }
+    }
+  },
+  "worktree": {
+    "directory": "~/opencode-worktrees/<slug-da-pasta>-<6-hex>"
+  },
   "agents": {
     "orchestrator": { "model": "PROVIDER/MODEL" },
     "systems_analyst": { "model": "PROVIDER/MODEL" },

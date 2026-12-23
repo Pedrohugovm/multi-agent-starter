@@ -72,6 +72,6 @@ Regras:
 - Causa confirmada: o modelo então configurado (`opencode-go/deepseek-v4.1-flash`) está hospedado em região não permitida pela política de privacidade da organização; a execução foi bloqueada na origem, sem produzir leituras.
 - Tentativas: uma única delegação; nenhum contorno foi tentado (alterar a região da conta ou trocar o modelo sem autorização).
 - Alternativa ou dependência externa: modelo do `explorer` substituído no overlay local por `opencode-go/glm-5.3-flash` (identificador confirmado no catálogo do provedor em 2026-12-01); a disponibilidade regional do novo modelo ainda não foi verificada. **Região Global habilitada pelo mantenedor em 2026-12-11** — DeepSeek V4.1 Flash agora utilizável (ver `docs/workflow/MODEL_FALLBACK.md`, nota sobre região Global).
-- Verificação da alternativa: pendente — teste de fumaça do `explorer` quando autorizado.
+- Verificação da alternativa: concluída (2026-12-23) — sonda de fumaça autorizada pelo mantenedor e executada pelo orquestrador: subagente `explorer` com `opencode-go/glm-5.3-flash` respondeu "SONDA-OK glm-5.3-flash operacional" (sessão `ses_d5cc61514fferiTSArFjxzRp8v`; franquia Go saudável no momento do teste: rolling 29%, semanal 11%, mensal 56% — nenhum medidor limitado).
 - Impacto no checkpoint/próxima ação: a auditoria estrutural do teste não foi realizada por esse papel; validar o novo modelo é pré-requisito para reexecutá-la.
-- Estado: aguardando
+- Estado: resolvido (2026-12-23) — disponibilidade regional do `opencode-go/glm-5.3-flash` verificada em runtime (sonda de fumaça bem-sucedida); contingência `google/gemini-3.5-flash-lite` permanece registrada apenas como fallback opcional (registro local `docs/workflow/MODEL_FALLBACK.local.md`, não distribuído).
