@@ -29,6 +29,14 @@ Este arquivo é o ponto de entrada compartilhado para ferramentas de desenvolvim
 - Push, publicação remota, merge no branch padrão e operações destrutivas exigem autorização humana explícita.
 - Nunca versione credenciais, arquivos reais de ambiente, dados privados do usuário, bancos locais, logs, caches ou estado de sessão de agentes. Siga `.gitignore` e revise os arquivos preparados antes de um commit.
 
+### Convenção de mensagens de commit
+
+- Formato: `<prefix>: <message>`, com prefixos permitidos `feat`, `fix` ou `chore` — extensível apenas com aprovação explícita do mantenedor; sem escopo entre parênteses por padrão (use `fix: adjust QA workflows`, não `fix(qa): ...`).
+- Idioma inglês, no modo infinitivo/imperativo (`add`, `adjust`, `remove`, `update`, `refactor`, `document`); primeira letra após `: ` em minúscula e sem ponto final.
+- Destaques de termos, arquivos, comandos ou identificadores dentro da mensagem usam aspas simples `'...'`.
+- Exemplos válidos: `feat: add 'playwright-qa' skill with three modes`; `fix: adjust QA workflows`; `chore: update models example in '.opencode/opencode.models.example.jsonc'`.
+- Não reescreva commits anteriores (`rebase`/`amend` de commits já publicados é proibido); a convenção vale para commits novos.
+
 ## Integração de memória opcional
 
 MegaMemory é opcional e complementar. Os documentos do projeto continuam sendo a fonte de verdade, e o trabalho deve prosseguir normalmente quando MegaMemory estiver indisponível. Consulte-o somente quando estiver configurado e conectado; registre primeiro o conhecimento durável verificado nos documentos do projeto. Não trate um servidor indisponível como bloqueio por si só.

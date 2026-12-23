@@ -77,7 +77,7 @@ Em sessão, o modelo é trocado manualmente com `/models`; o fallback coordenado
 
 1. Preencha o contexto do produto e esclareça objetivos, atores, regras, restrições e perguntas abertas.
 2. Prepare as especificações de funcionalidades e obtenha aprovação humana antes da implementação.
-3. Para trabalho aprovado, o orquestrador identifica dependências e convoca apenas os papéis necessários. Edições paralelas seguem `docs/workflow/GIT_WORKTREES.md`: worktree e branch por tarefa, propriedade de arquivos sem sobreposição e commits/integração por scripts validados.
+3. Para trabalho aprovado, o orquestrador identifica dependências e convoca apenas os papéis necessários. Edições paralelas seguem `docs/workflow/GIT_WORKTREES.md`: worktree e branch por tarefa, propriedade de arquivos sem sobreposição e commits/integração por scripts validados; mensagens de commit seguem a convenção em `AGENTS.md` (`<prefix>: <message>` — `feat`/`fix`/`chore`).
 4. Implemente e valide os critérios de aceite; o checkpoint (escritor único) acompanha o lote no worktree de integração.
 5. Registre decisões e obstáculos, integre o trabalho local e valide o resultado combinado (QA) antes da revisão humana.
 6. Solicite autorização explícita antes de publicação externa, merge na main ou limpeza com trabalho não preservado.

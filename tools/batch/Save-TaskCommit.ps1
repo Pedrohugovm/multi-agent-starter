@@ -6,6 +6,9 @@ Valida antes de agir: identidade do repositorio (via checkout principal),
 identificador do lote, worktree registrado, branch atual do worktree, caminhos
 dentro do worktree, arquivos existentes e nao ignorados, escopo e mensagem de
 uma linha. Prepara EXATAMENTE os arquivos listados - nunca "commita tudo".
+Mensagens de commit seguem a convencao de 'AGENTS.md' ('<prefix>: <message>'
+com prefixos feat/fix/chore; ingles, modo imperativo, minuscula e sem ponto
+final; destaques entre aspas simples).
 Para tarefas (-Task diferente de int), -Scope e OBRIGATORIO (achado do drill 2:
 escopo declarado e o que permite ao kit detectar escritas cruzadas vindas de
 outros worktrees/sessoes). Commits do worktree de integracao (-Task int) nao
@@ -29,8 +32,8 @@ lote pelo orquestrador, com commits diretos sujeitos a aprovacao nativa por
 operacao, decisao registrada (ADR quando duravel) e merge humano na main.
 
 Runbook: docs/workflow/GIT_WORKTREES.md. Exemplos:
-  powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Save-TaskCommit.ps1 -BatchId batch-2026-12-05-auth -Task login -Files src/x.cs,src/y.cs -Message "login: valida token" -Scope src/
-  powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Save-TaskCommit.ps1 -BatchId batch-2026-12-05-auth -Task int -Files docs/workflow/CHECKPOINT.md -Message "checkpoint: lote em andamento"
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Save-TaskCommit.ps1 -BatchId batch-2026-12-05-auth -Task login -Files src/x.cs,src/y.cs -Message "feat: validate 'login' token flow" -Scope src/
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools/batch/Save-TaskCommit.ps1 -BatchId batch-2026-12-05-auth -Task int -Files docs/workflow/CHECKPOINT.md -Message "chore: update 'checkpoint' of running batch"
 #>
 [CmdletBinding()]
 param(

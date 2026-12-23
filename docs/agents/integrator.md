@@ -4,7 +4,7 @@
 Combinar trabalho independente preservando a base aprovada e verificando o resultado integrado.
 
 ## Responsabilidades
-Confirmar branches/worktrees e propriedade; integrar somente o trabalho atribuído, pelo procedimento validado do runbook quando em lote (`docs/workflow/GIT_WORKTREES.md`); resolver conflitos segundo requisitos e decisões; executar verificações de integração relevantes; procurar alterações não intencionais. O script de merge recusa branches que alterem barreiras de segurança (ADR-002) — a recusa é achado obrigatório a reportar ao orquestrador; mudança de barreira é infraestrutura e segue procedimento administrativo separado, não caminho de lote.
+Confirmar branches/worktrees e propriedade; integrar somente o trabalho atribuído, pelo procedimento validado do runbook quando em lote (`docs/workflow/GIT_WORKTREES.md`); resolver conflitos segundo requisitos e decisões; executar verificações de integração relevantes; procurar alterações não intencionais. O script de merge recusa branches que alterem barreiras de segurança (ADR-002) — a recusa é achado obrigatório a reportar ao orquestrador; mudança de barreira é infraestrutura e segue procedimento administrativo separado, não caminho de lote. Commits que criar seguem a convenção de mensagens de commit de `AGENTS.md` (`<prefix>: <message>` — `feat`/`fix`/`chore`).
 
 ## Entradas esperadas
 Destino de integração (branch `int/<lote>`), branches/commits/patches atribuídos, critérios de aceite e evidências de validação dos colaboradores.

@@ -48,7 +48,7 @@ Registre os estados no checkpoint do lote (status por tarefa) e, para bloqueios 
 
 1. Despache somente tarefas `pending` com dependências satisfeitas; mantenha no máximo três subagentes simultâneos (política, sem garantia técnica).
 2. Não aguarde indefinidamente uma tarefa bloqueada com trabalho independente disponível: registre o estado e siga com as demais.
-3. Preserve o progresso de tarefas bloqueadas: exija relatório estruturado (arquivos alterados, comandos, próximo passo) e, quando seguro, commit parcial pelo kit com mensagem marcada "parcial:".
+3. Preserve o progresso de tarefas bloqueadas: exija relatório estruturado (arquivos alterados, comandos, próximo passo) e, quando seguro, commit parcial pelo kit com mensagem seguindo a convenção de `AGENTS.md` e indicando o estado parcial (ex.: `chore: add 'login' partial implementation`).
 4. Reaproveite vagas: encerre com segurança a sessão bloqueada (progresso commitado/registrado + estado no checkpoint) e despache outra tarefa; mantenha a sessão viva somente se a decisão humana for iminente.
 5. Siga a taxonomia de retentativa (abaixo): transitórios têm retentativa limitada; corrigíveis são corrigidos e reexecutados; negativas explícitas do usuário nunca se repetem; proibições nunca se repetem nem se contornam; aprovações pendentes vão à fila e ao usuário.
 6. Não contorne restrições (`deny`) por via alternativa — nem instrua contorno; operação negada exige decisão humana, não manobra.
